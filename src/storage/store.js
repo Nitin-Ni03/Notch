@@ -45,23 +45,32 @@ function createDefaultStore(shouldUseDarkColors = true) {
       showMediaInPill: true,
       showOsdToasts: true,
       launchAtStartup: false,
-      accent: 'blue',
+      accent: 'violet',
       accentHex: null,
       autoCollapseMs: 420,
       notchOffsetY: 0,
       pinned: false,
+      startMinimized: true,
       opacity: 82,
       blurIntensity: 24,
       borderRadius: 24,
       animSpeed: 'bouncy', // 'off' | 'snappy' | 'smooth' | 'bouncy'
       reducedMotion: false,
+      idleBreathing: true,
+      hoverGlow: true,
+      waveformAnimation: true,
       themeMode: 'auto',   // 'auto' | 'dark' | 'light'
       showMascot: true,
       mascotTrackingFreq: 'balanced', // 'off' | 'low' | 'balanced' | 'high'
       mascotPreset: 'playful',        // 'playful' | 'calm' | 'energetic' | 'minimal'
       mascotStyle: 'classic',         // 'classic' | 'round' | 'cyber'
+      mascotIdleDrift: true,
       showLiveActivitiesInPill: true,
       trackActiveAppActivity: true,
+      downloadsWatcherEnabled: true,
+      clipboardCaptureEnabled: true,
+      notificationHistoryEnabled: true,
+      localOnlyMode: true,
       launcherShortcut: 'Alt+Space',
       notificationSounds: true,
       notificationSoundPreset: 'chime',
