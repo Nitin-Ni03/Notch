@@ -1,46 +1,73 @@
-# Win-Notch 2.0 — Smart Dynamic Island & Productivity Hub for Windows
+# WinNotch 2.0 — Futuristic Dynamic Island & Windows Productivity Companion
 
-A sleek, lightweight Dynamic Island / Notch for Windows laptops featuring frosted glassmorphism, **Smart Live Activities**, native **in-notch controls** (no external Windows Settings redirects), spring-physics micro-interactions, and a cute animated mascot face.
+WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular Electron architecture, a state-driven Framer Motion Dynamic Island engine, Zustand shared state, Tailwind glassmorphism HUD design, minimal cursor-tracking mascot eyes, native Windows controls via PowerShell, and Windows login startup support.
 
-## New in Win-Notch 2.0 — Module A: Smart Live Activities
+---
 
-- **Modular Activity Manager** (`src/activity-manager.js`): Registration, partial updates, priority tiers (`Critical`, `High`, `Medium`, `Low`, `Ambient`), pinning, cycling, completion auto-dismissal, and smart dismiss-signature suppression.
-- **Live Activity Sources** (`src/activity-watchers.js` + native bridge):
-  - **Media Playback** — Reuses existing WinRT GSMTC session with album art, live status, and inline Play/Pause/Next.
-  - **Downloads Watcher** — Monitors `~/Downloads` for active `.crdownload`, `.part`, `.partial`, `.opdownload`, `.download`, and `.ut!` downloads with live size, speed (`MB/s`), and completion detection.
-  - **File Copy & Move Progress** — Streaming file transfers with real-time `%`, speed (`MB/s`), ETA, and Explorer reveal (from both the `Live` tab and the File Shelf!).
-  - **Focus Timer / Stopwatch** — Automatically synced from the existing Timer tab with inline Pause/Resume and `+1m`.
-  - **Battery Charging & Low-Battery Status** — Live charging progress and low-battery warnings (elevated automatically on plug/unplug and low battery).
-  - **Background Tasks** — Register custom live countdown/progress tasks directly inside the notch (`+ Activity`).
-  - **Application-Specific Activity** — Tracks the active foreground window/app (ambient priority, toggleable in Preferences).
-- **Compact Pill Multi-Activity Switcher**: Features the highest-priority active activity with a thin bottom progress strip and `+N` stack badge (click `+N` or `Shift + Scroll` to cycle activities).
-- **Expanded `Live` Tab**: Stacked priority-sorted activity cards with filter pills (`All`, `Active`, `Done`), inline contextual controls, Pin-to-pill, and Dismiss (`×`).
+## Architecture Overview
 
-## What's Inside
+### Main Process (`src/main.js` & `src/main/`)
+- **Central Event Bus** (`src/main/eventBus.js`): Decoupled publish/subscribe bus with fault-isolated subscriber handling.
+- **Window Manager** (`src/main/windowManager.js`): Transparent, frameless, always-on-top Dynamic Island window (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`), multi-monitor positioning, and configurable cursor tracking.
+- **Tray Manager** (`src/main/trayManager.js`): Windows system tray icon and dynamic context menu synced with Pin/Unpin and Startup toggles.
+- **Lifecycle & Windows Startup** (`src/main/lifecycle.js`): Single-instance lock, Electron `app.setLoginItemSettings` integration for Windows sign-in startup in background compact mode (`--autostart --background`), and global shortcuts (`Ctrl+Shift+Space`, `Alt+Space`).
+- **Centralized Validated IPC** (`src/main/ipcHandlers.js` + `src/services/ipcValidator.js`): Strict schema validation, path checks, and allowlists across every IPC channel; restricted `src/preload.js` bridge.
+- **Modular Services** (`src/main/services/`):
+  - `windowsSystemService.js` — Core Audio volume/mute/output device switcher, brightness, WinRT Wi-Fi/Bluetooth/Airplane radios, DND, Night Light, CPU/RAM/Battery metrics, active app detection, and clipboard history.
+  - `mediaService.js` — Real-time WinRT GSMTC session reader, album art extraction, and transport actions.
+  - `activityService.js` — Smart Live Activities manager, Downloads folder watcher, streaming file copy/move progress, and timer sync.
+  - `notificationService.js` — Notification Center queue, read/unread & grouping, DND awareness, Electron native toasts, and Phase 3 WinRT `UserNotificationListener` ingestion boundary.
+  - `launcherService.js` — Async Start Menu app indexer and safe allowlisted launcher execution.
+  - `aiService.js` — Prepared Cloud/Local AI interface with Windows DPAPI (`safeStorage`) encrypted credential handling and Local-Only privacy guard.
 
-- **macOS Glassmorphism Aesthetic**: Translucent frosted glass tint with `backdrop-filter` blur, delicate `1px` inner rim highlight, specular top sheen, ambient shadows, smooth morphing pill corners, fallback styling when blur is disabled, and adaptable **Auto / Dark / Light** theme modes.
-- **Cute Animated Mascot Face**: Centered in the collapsed pill (and minimized into a clickable corner badge when expanded) with natural random blinking (+ occasional double-blinks), idle drifting, **cursor-tracking eyes**, hover perk-up + smile, happy `^ ^` click reaction, music blush & groove, sleepy closed-eye DND mode with floating `z`, surprised `o o` look at 100% volume, and quiet muted expression.
-- **Built-In Control Center (`Controls` tab)** — zero external Windows Settings redirects:
-  - Silent native toggles for **Wi-Fi**, **Bluetooth**, **Airplane Mode**, **Do Not Disturb**, and **Night Light**
-  - Magnetic **Volume** and **Screen Brightness** sliders with live floating percentage tooltips
-  - Built-in **Audio Output Device Switcher** dropdown
-  - Quick mini media controls
-- **In-Notch Preferences Panel** (gear icon): Live sliders for **Glass Opacity**, **Blur Intensity**, and **Auto-Hide Delay**, plus **Animation Speed** (`Off`, `Fast`, `Smooth`, `Spring`), **Theme Mode** (`Auto`, `Dark`, `Light`), **Mascot Face** toggle, accent colors, startup toggle, hover-to-expand, always-on-top, OSD, clock/media pill options, Re-center, and Quit.
-- **All Productivity Tabs**: `Media` (WinRT GSMTC + album art + scrubber), `Tasks`, `Timer` (Pomodoro ring + stopwatch + chime), `Shelf` (drag & drop file stash), `Clips` (clipboard history with search & pin), `Notes` (auto-save scratchpad), and `Sys` (CPU/RAM/battery gauges + safe utilities: Snip, Lock, Task Manager, Calc, Explorer, Trash).
+### Renderer (`src/renderer/src/`)
+- **Dynamic Island State Engine** (`src/renderer/src/engine/islandStateEngine.js`): Resolves `idle`, `hover`, `media`, `notification`, `live_activity`, `ai_assistant`, `control_center`, `quick_launcher`, and `pinned_expanded`, preserving underlying activity state across transient notification interruptions.
+- **Zustand Store** (`src/renderer/src/store/useNotchStore.js`): Shared state for hardware controls, live activities, notifications, tasks, timer, file shelf, clipboard, notes, mascot expressions, and settings.
+- **React + Framer Motion + Tailwind + Lucide HUD**:
+  - `MascotEyes.jsx` — Minimal SVG eye mascot with `useMotionValue` + `useSpring` cursor tracking and 9 expression states (`idle`, `blinking`, `following_cursor`, `listening`, `thinking`, `speaking`, `happy`, `error`, `sleeping`).
+  - `DynamicIslandShell.jsx`, `CompactNotch.jsx`, `TransientToast.jsx`, `ExpandedHub.jsx`.
+  - Panels: `ControlCenterPanel`, `MediaPanel`, `LiveActivitiesPanel`, `NotificationsPanel`, `QuickLauncherPanel`, `AiAssistantPanel`, `TasksPanel`, `TimerPanel`, `ShelfPanel`, `ClipboardPanel`, `NotesPanel`, `SystemPanel`, and 7-page `SettingsPanel`.
 
-## Running WinNotch
+---
 
-Double-click `Start-WinNotch.vbs` to launch silently with no console window, or run:
+## Running WinNotch 2.0
+
 ```powershell
+# Install dependencies
+npm install
+
+# Run automated unit tests
+npm test
+
+# Build renderer & launch WinNotch 2.0
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
 npm start
+
+# Launch silently in background compact mode (no console window)
+wscript.exe Start-WinNotch.vbs
 ```
 
-## Shortcuts
+### Development Mode (Vite HMR + Electron)
+```powershell
+# Terminal 1: start Vite dev server
+npm run dev:renderer
 
-- **Hover or Click** the notch — Expand / Collapse (click mascot for a happy reaction!)
-- **Scroll wheel on collapsed pill** — Adjust system volume immediately
-- **Drag a file onto the notch** — Auto-opens File Shelf and pins the file
-- **`Ctrl + Shift + Space`** — Toggle expand from anywhere
-- **`Esc`** — Close dropdown / Preferences / collapse notch (when unpinned)
+# Terminal 2: launch Electron pointing at Vite
+$env:VITE_DEV_SERVER_URL = "http://localhost:5173"
+Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+npx electron .
+```
 
-Data is stored locally at `%APPDATA%\win-notch\win-notch-data.json`.
+---
+
+## Building the Windows Installer
+
+```powershell
+# Build renderer + unpacked directory test build in release/win-unpacked
+npm run pack:win
+
+# Build Windows NSIS installer (release/WinNotch-Setup-2.0.0.exe)
+npm run dist:win
+```
+
+User data is preserved across upgrades at `%APPDATA%\win-notch\win-notch-data.json`, encrypted secrets at `%APPDATA%\win-notch\win-notch-secrets.json`, and rotating diagnostics logs at `%APPDATA%\win-notch\logs\win-notch.log`.
