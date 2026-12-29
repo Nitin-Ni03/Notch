@@ -125,6 +125,7 @@ class LauncherService {
     }
 
     const q = String(rawQuery || '').trim().toLowerCase();
+    const qCompact = q.replace(/[-_\s]+/g, '');
     const data = this.storeService.getAll();
     const shelfItems = (data.shelf || []).map((f) => ({
       id: `shelf:${f.id}`,
@@ -170,12 +171,14 @@ class LauncherService {
     const scored = [];
     for (const item of [...urlItems, ...candidates]) {
       const titleLow = item.title.toLowerCase();
+      const titleCompact = titleLow.replace(/[-_\s]+/g, '');
       const subLow = (item.subtitle || '').toLowerCase();
+      const subCompact = subLow.replace(/[-_\s]+/g, '');
       let score = 0;
-      if (titleLow === q) score = 100;
-      else if (titleLow.startsWith(q)) score = 80;
-      else if (titleLow.includes(q)) score = 55;
-      else if (subLow.includes(q)) score = 30;
+      if (titleLow === q || titleCompact === qCompact) score = 100;
+      else if (titleLow.startsWith(q) || titleCompact.startsWith(qCompact)) score = 80;
+      else if (titleLow.includes(q) || (qCompact && titleCompact.includes(qCompact))) score = 55;
+      else if (subLow.includes(q) || (qCompact && subCompact.includes(qCompact))) score = 30;
       if (score > 0) {
         scored.push({ item, score });
       }

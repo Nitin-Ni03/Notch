@@ -108,6 +108,12 @@ class WindowManager {
       this.logger.error('window', `Renderer failed to load (${code}): ${desc}`);
     });
 
+    this.mainWindow.webContents.on('console-message', (_, level, message, line, sourceId) => {
+      if (level >= 2) {
+        this.logger.error('renderer', `${message} (${sourceId}:${line})`);
+      }
+    });
+
     this.mainWindow.on('closed', () => {
       this.mainWindow = null;
     });
