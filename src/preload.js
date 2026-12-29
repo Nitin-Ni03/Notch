@@ -1,5 +1,12 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+function subscribe(channel, cb) {
+  if (typeof cb !== 'function') return () => {};
+  const handler = (_, data) => cb(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('notch', {
   // Window & mouse pass-through
   setIgnoreMouse: (ignore) => ipcRenderer.send('notch:ignore-mouse', Boolean(ignore)),
@@ -9,8 +16,9 @@ contextBridge.exposeInMainWorld('notch', {
   quit: () => ipcRenderer.send('notch:quit'),
   recenter: () => ipcRenderer.send('notch:recenter'),
   getHealth: () => ipcRenderer.invoke('notch:get-health'),
+  openLogsFolder: () => ipcRenderer.invoke('notch:open-logs-folder'),
 
-  // Bridge / Native Windows controls (in-notch, no Settings app redirects)
+  // Bridge / Native Windows controls
   getInitialState: () => ipcRenderer.invoke('notch:get-initial-state'),
   setVolume: (value) => ipcRenderer.invoke('bridge:set-volume', value),
   toggleMute: (muted) => ipcRenderer.invoke('bridge:toggle-mute', muted),
@@ -20,6 +28,7 @@ contextBridge.exposeInMainWorld('notch', {
   mediaAction: (action, value) => ipcRenderer.invoke('bridge:media-action', { action, value }),
   refreshMetrics: () => ipcRenderer.invoke('bridge:refresh-metrics'),
   quickAction: (name) => ipcRenderer.invoke('bridge:quick-action', name),
+  restartBridge: () => ipcRenderer.invoke('bridge:restart'),
 
   // Persistent store (tasks, notes, shelf, clipboard, settings)
   saveTasks: (tasks) => ipcRenderer.invoke('store:save-tasks', tasks),
@@ -46,7 +55,7 @@ contextBridge.exposeInMainWorld('notch', {
   pickShelfFiles: () => ipcRenderer.invoke('shell:pick-files'),
   transferFile: (srcPath, mode) => ipcRenderer.invoke('shell:transfer-file', { srcPath, mode }),
 
-  // Win-Notch 2.0 — Smart Live Activities API
+  // Smart Live Activities API
   getActivities: () => ipcRenderer.invoke('activity:get-snapshot'),
   registerActivity: (payload) => ipcRenderer.invoke('activity:register', payload),
   updateActivity: (id, patch) => ipcRenderer.invoke('activity:update', { id, patch }),
@@ -58,33 +67,32 @@ contextBridge.exposeInMainWorld('notch', {
   syncTimerActivity: (timerPayload) => ipcRenderer.send('activity:sync-timer', timerPayload),
   pickAndTransferFile: (mode) => ipcRenderer.invoke('activity:pick-and-transfer', mode),
 
-  // Notifications
+  // Notification Center API
   notify: (title, body) => ipcRenderer.invoke('notch:notify', { title, body }),
+  getNotifications: () => ipcRenderer.invoke('notification:get-snapshot'),
+  pushNotificationPreview: (payload) => ipcRenderer.invoke('notification:push-preview', payload),
+  markNotificationRead: (id, read) => ipcRenderer.invoke('notification:mark-read', { id, read }),
+  markAllNotificationsRead: () => ipcRenderer.invoke('notification:mark-all-read'),
+  dismissNotification: (id) => ipcRenderer.invoke('notification:dismiss', id),
+  clearAllNotifications: () => ipcRenderer.invoke('notification:clear-all'),
+
+  // Quick Launcher API
+  searchLauncher: (query) => ipcRenderer.invoke('launcher:search', query),
+  executeLauncherItem: (payload) => ipcRenderer.invoke('launcher:execute', payload),
+  refreshLauncherIndex: () => ipcRenderer.invoke('launcher:refresh-index'),
+
+  // AI Service Interface API (never exposes secrets)
+  getAiStatus: () => ipcRenderer.invoke('ai:get-status'),
+  setAiSecret: (key, value) => ipcRenderer.invoke('ai:set-secret', { key, value }),
+  clearAiSecret: () => ipcRenderer.invoke('ai:clear-secret'),
+  prepareAiPrompt: (payload) => ipcRenderer.invoke('ai:prepare-prompt', payload),
 
   // Main -> Renderer events
-  onBridgeState: (cb) => {
-    const handler = (_, data) => cb(data);
-    ipcRenderer.on('bridge:state', handler);
-    return () => ipcRenderer.removeListener('bridge:state', handler);
-  },
-  onActivitiesUpdate: (cb) => {
-    const handler = (_, snapshot) => cb(snapshot);
-    ipcRenderer.on('activity:update', handler);
-    return () => ipcRenderer.removeListener('activity:update', handler);
-  },
-  onClipboardUpdate: (cb) => {
-    const handler = (_, items) => cb(items);
-    ipcRenderer.on('clipboard:update', handler);
-    return () => ipcRenderer.removeListener('clipboard:update', handler);
-  },
-  onCursorLook: (cb) => {
-    const handler = (_, look) => cb(look);
-    ipcRenderer.on('mascot:look', handler);
-    return () => ipcRenderer.removeListener('mascot:look', handler);
-  },
-  onCommand: (cb) => {
-    const handler = (_, cmd) => cb(cmd);
-    ipcRenderer.on('notch:command', handler);
-    return () => ipcRenderer.removeListener('notch:command', handler);
-  },
+  onBridgeState: (cb) => subscribe('bridge:state', cb),
+  onActivitiesUpdate: (cb) => subscribe('activity:update', cb),
+  onClipboardUpdate: (cb) => subscribe('clipboard:update', cb),
+  onCursorLook: (cb) => subscribe('mascot:look', cb),
+  onCommand: (cb) => subscribe('notch:command', cb),
+  onNotificationsUpdate: (cb) => subscribe('notification:update', cb),
+  onIncomingNotification: (cb) => subscribe('notification:incoming', cb),
 });

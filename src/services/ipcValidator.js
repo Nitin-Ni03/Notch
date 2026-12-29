@@ -150,11 +150,20 @@ function validateSettingsPatch(patch) {
     'showMediaInPill',
     'showOsdToasts',
     'launchAtStartup',
+    'startMinimized',
     'pinned',
     'showMascot',
+    'mascotIdleDrift',
     'reducedMotion',
+    'idleBreathing',
+    'hoverGlow',
+    'waveformAnimation',
     'showLiveActivitiesInPill',
     'trackActiveAppActivity',
+    'downloadsWatcherEnabled',
+    'clipboardCaptureEnabled',
+    'notificationHistoryEnabled',
+    'localOnlyMode',
     'notificationSounds',
   ];
   for (const key of boolKeys) {
@@ -246,7 +255,44 @@ function validateNotificationInput(payload) {
   const title = clampString(String(payload.title || ''), 120).trim();
   const body = clampString(String(payload.body || ''), 400).trim();
   if (!title && !body) return null;
-  return { title: title || 'WinNotch', body };
+  const priority = ['low', 'normal', 'high', 'critical'].includes(payload.priority) ? payload.priority : 'normal';
+  const appName = clampString(String(payload.appName || 'WinNotch'), 60).trim() || 'WinNotch';
+  const groupKey = clampString(String(payload.groupKey || appName.toLowerCase()), 80).trim();
+  return {
+    title: title || 'WinNotch',
+    body,
+    priority,
+    appName,
+    groupKey,
+    important: Boolean(payload.important || priority === 'high' || priority === 'critical'),
+    silent: Boolean(payload.silent),
+    showOsToast: payload.showOsToast !== false,
+  };
+}
+
+function validateLauncherQuery(query) {
+  if (typeof query !== 'string') return '';
+  return query.slice(0, 120).trim();
+}
+
+function validateLauncherExecute(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const kind = typeof payload.kind === 'string' ? payload.kind.trim() : '';
+  const allowedKinds = new Set(['toggle', 'action', 'tab', 'shelf-file', 'url', 'app', 'clip']);
+  if (!allowedKinds.has(kind)) return null;
+  const id = validateSafeId(String(payload.id || ''), 200);
+  if (!id) return null;
+  const value = payload.value !== undefined ? clampString(String(payload.value), 512) : undefined;
+  return { kind, id, value };
+}
+
+function validateSecretInput(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const allowedKeys = new Set(['ai_cloud_api_key']);
+  const key = typeof payload.key === 'string' ? payload.key.trim() : '';
+  if (!allowedKeys.has(key)) return null;
+  const value = payload.value === null || payload.value === undefined ? '' : clampString(String(payload.value), 512);
+  return { key, value };
 }
 
 function validateTransferMode(mode) {
@@ -270,5 +316,8 @@ module.exports = {
   validateSettingsPatch,
   validateActivityPayload,
   validateNotificationInput,
+  validateLauncherQuery,
+  validateLauncherExecute,
+  validateSecretInput,
   validateTransferMode,
 };
