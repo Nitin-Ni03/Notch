@@ -23,6 +23,7 @@ const {
   safeStorage,
 } = require('electron');
 const path = require('path');
+const fs = require('fs');
 
 const { Logger, attachGlobalErrorHandlers } = require('./services/logger');
 const { StoreService } = require('./storage/store');
@@ -78,8 +79,18 @@ if (!lifecycle.acquireSingleInstanceLock()) {
   process.exit(0);
 }
 
+function resolveBridgeScriptPath() {
+  if (app.isPackaged) {
+    const unpacked = path.join(process.resourcesPath, 'app.asar.unpacked', 'src', 'bridge.ps1');
+    if (fs.existsSync(unpacked)) return unpacked;
+    const resCopy = path.join(process.resourcesPath, 'bridge.ps1');
+    if (fs.existsSync(resCopy)) return resCopy;
+  }
+  return path.join(__dirname, 'bridge.ps1');
+}
+
 const bridgeService = new BridgeService({
-  scriptPath: path.join(__dirname, 'bridge.ps1'),
+  scriptPath: resolveBridgeScriptPath(),
   logger,
   getPollContext: () => ({
     trackActiveAppActivity: Boolean(storeService.getSettings().trackActiveAppActivity),

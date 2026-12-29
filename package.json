@@ -1,20 +1,76 @@
 {
   "name": "win-notch",
-  "version": "1.0.0",
-  "description": "A functional Dynamic Island / Notch for Windows laptops with media control, volume, brightness, tasks, focus timer, clipboard history, file shelf, notes, and system controls.",
+  "version": "2.0.0",
+  "description": "WinNotch 2.0 — Futuristic Dynamic Island & system productivity hub for Windows built with Electron, React, Framer Motion, Tailwind CSS, Zustand, and PowerShell.",
   "main": "src/main.js",
   "scripts": {
+    "dev:renderer": "vite",
+    "build:renderer": "vite build",
+    "prestart": "npm run build:renderer",
     "start": "electron .",
-    "test": "node --test test/*.test.js"
+    "start:background": "npm run build:renderer && electron . --background",
+    "test": "node --test test/*.test.js",
+    "pack:win": "npm run build:renderer && electron-builder --win --dir",
+    "dist:win": "npm run build:renderer && electron-builder --win nsis"
   },
   "keywords": [
     "windows",
     "notch",
     "dynamic-island",
     "media-control",
-    "electron"
+    "electron",
+    "react",
+    "framer-motion"
   ],
   "license": "MIT",
+  "build": {
+    "appId": "com.winnotch.app",
+    "productName": "WinNotch",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/main.js",
+      "src/preload.js",
+      "src/bridge.ps1",
+      "src/activity-manager.js",
+      "src/activity-watchers.js",
+      "src/main/**/*",
+      "src/services/**/*",
+      "src/storage/**/*",
+      "dist-renderer/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "src/bridge.ps1"
+    ],
+    "extraResources": [
+      {
+        "from": "src/bridge.ps1",
+        "to": "bridge.ps1"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "WinNotch-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.4.0",
     "autoprefixer": "^10.7.1",
