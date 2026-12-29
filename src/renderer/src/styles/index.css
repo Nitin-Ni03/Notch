@@ -1,0 +1,182 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --notch-opacity: 0.88;
+  --notch-blur: 24px;
+  --notch-radius: 24px;
+
+  --bg-rgb: 9, 10, 16;
+  --bg: rgba(var(--bg-rgb), var(--notch-opacity));
+  --bg-sheet: rgba(12, 13, 21, 0.96);
+  --surface: rgba(255, 255, 255, 0.048);
+  --surface-hover: rgba(255, 255, 255, 0.095);
+  --border: rgba(255, 255, 255, 0.11);
+  --inner-rim: rgba(255, 255, 255, 0.14);
+  --specular: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.02) 26%, transparent 62%);
+
+  --text: #f5f5fa;
+  --text-dim: rgba(226, 228, 240, 0.72);
+  --text-muted: rgba(196, 200, 220, 0.48);
+
+  --accent: #a855f7;
+  --accent-soft: rgba(168, 85, 247, 0.2);
+  --accent-glow: rgba(168, 85, 247, 0.34);
+  --accent-ink: #ffffff;
+  --danger: #f87171;
+  --ok: #34d399;
+}
+
+body[data-theme="light"] {
+  --bg-rgb: 244, 245, 251;
+  --bg-sheet: rgba(248, 249, 254, 0.97);
+  --surface: rgba(15, 23, 42, 0.05);
+  --surface-hover: rgba(15, 23, 42, 0.095);
+  --border: rgba(15, 23, 42, 0.11);
+  --inner-rim: rgba(255, 255, 255, 0.8);
+  --specular: linear-gradient(180deg, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0.12) 30%, transparent 65%);
+
+  --text: #0f172a;
+  --text-dim: rgba(15, 23, 42, 0.72);
+  --text-muted: rgba(15, 23, 42, 0.48);
+}
+
+/* Accent presets (overridden dynamically when custom accentHex is set) */
+body[data-accent="violet"]  { --accent: #a855f7; --accent-soft: rgba(168, 85, 247, 0.2); --accent-glow: rgba(168, 85, 247, 0.35); --accent-ink: #ffffff; }
+body[data-accent="blue"]    { --accent: #60a5fa; --accent-soft: rgba(96, 165, 250, 0.2); --accent-glow: rgba(96, 165, 250, 0.35); --accent-ink: #090b10; }
+body[data-accent="emerald"] { --accent: #34d399; --accent-soft: rgba(52, 211, 153, 0.2); --accent-glow: rgba(52, 211, 153, 0.35); --accent-ink: #090b10; }
+body[data-accent="amber"]   { --accent: #fbbf24; --accent-soft: rgba(251, 191, 36, 0.2); --accent-glow: rgba(251, 191, 36, 0.35); --accent-ink: #090b10; }
+body[data-accent="rose"]    { --accent: #fb7185; --accent-soft: rgba(251, 113, 133, 0.2); --accent-glow: rgba(251, 113, 133, 0.35); --accent-ink: #ffffff; }
+body[data-accent="cyan"]    { --accent: #22d3ee; --accent-soft: rgba(34, 211, 238, 0.2); --accent-glow: rgba(34, 211, 238, 0.35); --accent-ink: #090b10; }
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settled static glass backdrop (never animated directly to keep GPU/CPU overhead low) */
+.notch-glass {
+  background: var(--bg);
+  backdrop-filter: blur(var(--notch-blur)) saturate(175%);
+  -webkit-backdrop-filter: blur(var(--notch-blur)) saturate(175%);
+  border: 1px solid var(--inner-rim);
+  border-top: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 18px 42px rgba(0, 0, 0, 0.56),
+    0 4px 12px rgba(0, 0, 0, 0.32);
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .notch-glass {
+    background: rgba(var(--bg-rgb), 0.96);
+  }
+}
+
+.notch-specular {
+  background: var(--specular);
+}
+
+/* Lightweight opacity-only breathing edge (never animates blur) */
+@keyframes notch-breath {
+  0%, 100% { opacity: 0.26; }
+  50% { opacity: 0.68; }
+}
+
+.breath-edge {
+  animation: notch-breath 4.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .breath-edge {
+    animation: none;
+  }
+}
+
+/* Clean custom scrollbars inside expanded panels */
+.hud-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.hud-scroll::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.28);
+  border-radius: 999px;
+}
+.hud-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Custom sleek magnetic range sliders */
+input[type='range'].hud-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  width: 100%;
+  height: 20px;
+  cursor: pointer;
+  --pct: 50%;
+}
+
+input[type='range'].hud-range::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--pct),
+    rgba(148, 163, 184, 0.24) var(--pct),
+    rgba(148, 163, 184, 0.24) 100%
+  );
+  transition: height 0.14s ease;
+}
+
+input[type='range'].hud-range:hover::-webkit-slider-runnable-track,
+input[type='range'].hud-range:active::-webkit-slider-runnable-track {
+  height: 7px;
+}
+
+input[type='range'].hud-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  background: #ffffff;
+  margin-top: -4px;
+  box-shadow: 0 2px 7px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s ease, margin-top 0.14s ease;
+}
+
+input[type='range'].hud-range:hover::-webkit-slider-thumb,
+input[type='range'].hud-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+  margin-top: -3px;
+}
+
+input[type='range'].hud-range:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
