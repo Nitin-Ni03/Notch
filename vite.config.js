@@ -10,13 +10,6 @@ module.exports = defineConfig({
     outDir: path.resolve(__dirname, 'dist-renderer'),
     emptyOutDir: true,
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'framer-motion', 'zustand', 'lucide-react'],
-        },
-      },
-    },
   },
   server: {
     port: 5173,
