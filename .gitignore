@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-renderer/
+release/
+build/
+*.log
+*.bak
+.DS_Store
+Thumbs.db
+.env
+.env.*

@@ -1,0 +1,274 @@
+/* ============================================================================
+ * Win-Notch 2.0 — Strict IPC Input Validation & Allowlists
+ *
+ * Ensures every IPC payload arriving from renderer JavaScript is validated,
+ * bounded, and sanitized before reaching main-process state, filesystem,
+ * or PowerShell bridge handlers.
+ * ========================================================================== */
+
+const path = require('path');
+
+const ALLOWED_TOGGLES = new Set(['wifi', 'bluetooth', 'airplane', 'dnd', 'nightLight']);
+const ALLOWED_QUICK_ACTIONS = new Set([
+  'lock',
+  'snip',
+  'taskmgr',
+  'calculator',
+  'explorer',
+  'recycle_bin',
+  'sleep',
+]);
+const ALLOWED_MEDIA_ACTIONS = new Set(['play', 'pause', 'toggle', 'next', 'prev', 'seek']);
+const ALLOWED_ACCENTS = new Set(['blue', 'emerald', 'amber', 'rose', 'violet', 'cyan', 'custom']);
+const ALLOWED_ANIM_SPEEDS = new Set(['off', 'snappy', 'smooth', 'bouncy']);
+const ALLOWED_THEME_MODES = new Set(['auto', 'dark', 'light']);
+const ALLOWED_TRACKING_FREQS = new Set(['off', 'low', 'balanced', 'high']);
+const ALLOWED_MASCOT_PRESETS = new Set(['playful', 'calm', 'energetic', 'minimal']);
+const ALLOWED_MASCOT_STYLES = new Set(['classic', 'round', 'cyber']);
+const ALLOWED_AI_PROVIDERS = new Set(['local', 'cloud']);
+
+function clampInt(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function clampString(val, maxLen, fallback = '') {
+  if (typeof val !== 'string') return fallback;
+  return val.slice(0, maxLen);
+}
+
+function validateSafeId(val, maxLen = 120) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.length > maxLen || /[\0\r\n]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function validateFilePath(filePath) {
+  if (typeof filePath !== 'string') return null;
+  const trimmed = filePath.trim();
+  if (!trimmed || trimmed.length > 1024 || trimmed.includes('\0')) return null;
+  if (!path.isAbsolute(trimmed)) return null;
+  return path.normalize(trimmed);
+}
+
+function validateToggleInput(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const name = typeof payload.name === 'string' ? payload.name.trim() : '';
+  if (!ALLOWED_TOGGLES.has(name)) return null;
+  return { name, value: Boolean(payload.value) };
+}
+
+function validateQuickAction(name) {
+  if (typeof name !== 'string') return null;
+  const trimmed = name.trim();
+  return ALLOWED_QUICK_ACTIONS.has(trimmed) ? trimmed : null;
+}
+
+function validateMediaAction(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const action = typeof payload.action === 'string' ? payload.action.trim() : '';
+  if (!ALLOWED_MEDIA_ACTIONS.has(action)) return null;
+  let value;
+  if (action === 'seek') {
+    const ms = Number(payload.value);
+    if (!Number.isFinite(ms) || ms < 0) return null;
+    value = Math.min(86400000, Math.round(ms));
+  }
+  return { action, value };
+}
+
+function validateAudioDeviceId(deviceId) {
+  if (typeof deviceId !== 'string') return null;
+  const trimmed = deviceId.trim();
+  if (!trimmed || trimmed.length > 512 || /[\0\r\n]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function validateTasks(tasks) {
+  if (!Array.isArray(tasks)) return null;
+  const out = [];
+  for (let i = 0; i < Math.min(tasks.length, 500); i++) {
+    const item = tasks[i];
+    if (!item || typeof item !== 'object') continue;
+    const id = validateSafeId(item.id, 80) || `${Date.now()}-${i}`;
+    const text = clampString(item.text, 300).trim();
+    if (!text) continue;
+    out.push({
+      id,
+      text,
+      done: Boolean(item.done),
+      priority: item.priority === 'high' ? 'high' : 'normal',
+      createdAt: Number.isFinite(item.createdAt) ? item.createdAt : Date.now(),
+    });
+  }
+  return out;
+}
+
+function validateNotes(notes) {
+  if (typeof notes !== 'string') return null;
+  return notes.slice(0, 200000);
+}
+
+function validateShelf(shelf) {
+  if (!Array.isArray(shelf)) return null;
+  const out = [];
+  for (let i = 0; i < Math.min(shelf.length, 100); i++) {
+    const item = shelf[i];
+    if (!item || typeof item !== 'object') continue;
+    const filePath = validateFilePath(item.path);
+    if (!filePath) continue;
+    const id = validateSafeId(item.id, 80) || `${Date.now()}-${i}`;
+    const name = clampString(item.name, 260) || path.basename(filePath);
+    out.push({
+      id,
+      name,
+      path: filePath,
+      size: Number.isFinite(item.size) && item.size >= 0 ? item.size : 0,
+      addedAt: Number.isFinite(item.addedAt) ? item.addedAt : Date.now(),
+    });
+  }
+  return out;
+}
+
+function validateHexColor(val) {
+  if (val === null) return null;
+  if (typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toLowerCase() : undefined;
+}
+
+function validateSettingsPatch(patch) {
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return null;
+  const clean = {};
+
+  const boolKeys = [
+    'hoverToExpand',
+    'alwaysOnTop',
+    'showClockInPill',
+    'showMediaInPill',
+    'showOsdToasts',
+    'launchAtStartup',
+    'pinned',
+    'showMascot',
+    'reducedMotion',
+    'showLiveActivitiesInPill',
+    'trackActiveAppActivity',
+    'notificationSounds',
+  ];
+  for (const key of boolKeys) {
+    if (key in patch) clean[key] = Boolean(patch[key]);
+  }
+
+  if ('opacity' in patch) clean.opacity = clampInt(patch.opacity, 50, 100, 82);
+  if ('blurIntensity' in patch) clean.blurIntensity = clampInt(patch.blurIntensity, 0, 36, 24);
+  if ('borderRadius' in patch) clean.borderRadius = clampInt(patch.borderRadius, 8, 36, 24);
+  if ('autoCollapseMs' in patch) clean.autoCollapseMs = clampInt(patch.autoCollapseMs, 150, 3000, 420);
+  if ('notchOffsetY' in patch) clean.notchOffsetY = clampInt(patch.notchOffsetY, -20, 200, 0);
+  if ('aiTimeoutMs' in patch) clean.aiTimeoutMs = clampInt(patch.aiTimeoutMs, 5000, 120000, 30000);
+
+  if (typeof patch.accent === 'string' && ALLOWED_ACCENTS.has(patch.accent)) {
+    clean.accent = patch.accent;
+  }
+  if ('accentHex' in patch) {
+    const hex = validateHexColor(patch.accentHex);
+    if (hex !== undefined) clean.accentHex = hex;
+  }
+  if (typeof patch.animSpeed === 'string' && ALLOWED_ANIM_SPEEDS.has(patch.animSpeed)) {
+    clean.animSpeed = patch.animSpeed;
+  }
+  if (typeof patch.themeMode === 'string' && ALLOWED_THEME_MODES.has(patch.themeMode)) {
+    clean.themeMode = patch.themeMode;
+  }
+  if (typeof patch.mascotTrackingFreq === 'string' && ALLOWED_TRACKING_FREQS.has(patch.mascotTrackingFreq)) {
+    clean.mascotTrackingFreq = patch.mascotTrackingFreq;
+  }
+  if (typeof patch.mascotPreset === 'string' && ALLOWED_MASCOT_PRESETS.has(patch.mascotPreset)) {
+    clean.mascotPreset = patch.mascotPreset;
+  }
+  if (typeof patch.mascotStyle === 'string' && ALLOWED_MASCOT_STYLES.has(patch.mascotStyle)) {
+    clean.mascotStyle = patch.mascotStyle;
+  }
+  if (typeof patch.aiProvider === 'string' && ALLOWED_AI_PROVIDERS.has(patch.aiProvider)) {
+    clean.aiProvider = patch.aiProvider;
+  }
+  if (typeof patch.launcherShortcut === 'string') {
+    const sc = patch.launcherShortcut.trim().slice(0, 40);
+    if (/^[A-Za-z0-9+]+$/.test(sc)) clean.launcherShortcut = sc;
+  }
+  if (typeof patch.displayId === 'number' && Number.isFinite(patch.displayId)) {
+    clean.displayId = patch.displayId;
+  } else if (patch.displayId === null) {
+    clean.displayId = null;
+  }
+
+  return Object.keys(clean).length > 0 ? clean : null;
+}
+
+function validateActivityPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const out = {};
+  if (payload.id !== undefined) {
+    const id = validateSafeId(String(payload.id), 100);
+    if (!id) return null;
+    out.id = id;
+  }
+  if (typeof payload.type === 'string') out.type = payload.type.slice(0, 24);
+  if (payload.title !== undefined) out.title = clampString(String(payload.title), 140);
+  if (payload.subtitle !== undefined) out.subtitle = clampString(String(payload.subtitle), 180);
+  if (['active', 'paused', 'completed', 'error'].includes(payload.status)) out.status = payload.status;
+  if (payload.statusLabel !== undefined) out.statusLabel = clampString(String(payload.statusLabel), 32);
+  if (payload.metricText !== undefined) out.metricText = clampString(String(payload.metricText), 32);
+  if (payload.detailText !== undefined) out.detailText = clampString(String(payload.detailText), 80);
+  if (payload.progress === null || (typeof payload.progress === 'number' && Number.isFinite(payload.progress))) {
+    out.progress = payload.progress === null ? null : Math.max(0, Math.min(100, payload.progress));
+  }
+  if (typeof payload.indeterminate === 'boolean') out.indeterminate = payload.indeterminate;
+  if (typeof payload.priority === 'number' && Number.isFinite(payload.priority)) {
+    out.priority = clampInt(payload.priority, 0, 120, 40);
+  }
+  if (typeof payload.pinned === 'boolean') out.pinned = payload.pinned;
+  if (typeof payload.dismissible === 'boolean') out.dismissible = payload.dismissible;
+  if (typeof payload.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(payload.accent)) {
+    out.accent = payload.accent;
+  }
+  if (typeof payload.appName === 'string') out.appName = payload.appName.slice(0, 60);
+  if (['system', 'user', 'app'].includes(payload.source)) out.source = payload.source;
+  if (typeof payload.autoDismissMs === 'number' && Number.isFinite(payload.autoDismissMs)) {
+    out.autoDismissMs = clampInt(payload.autoDismissMs, 0, 60000, 5500);
+  }
+  return out;
+}
+
+function validateNotificationInput(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const title = clampString(String(payload.title || ''), 120).trim();
+  const body = clampString(String(payload.body || ''), 400).trim();
+  if (!title && !body) return null;
+  return { title: title || 'WinNotch', body };
+}
+
+function validateTransferMode(mode) {
+  return mode === 'move' ? 'move' : 'copy';
+}
+
+module.exports = {
+  ALLOWED_TOGGLES,
+  ALLOWED_QUICK_ACTIONS,
+  ALLOWED_MEDIA_ACTIONS,
+  clampInt,
+  validateSafeId,
+  validateFilePath,
+  validateToggleInput,
+  validateQuickAction,
+  validateMediaAction,
+  validateAudioDeviceId,
+  validateTasks,
+  validateNotes,
+  validateShelf,
+  validateSettingsPatch,
+  validateActivityPayload,
+  validateNotificationInput,
+  validateTransferMode,
+};

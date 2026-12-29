@@ -1,0 +1,90 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('notch', {
+  // Window & mouse pass-through
+  setIgnoreMouse: (ignore) => ipcRenderer.send('notch:ignore-mouse', Boolean(ignore)),
+  setFocusable: (focusable) => ipcRenderer.send('notch:set-focusable', Boolean(focusable)),
+  setExpanded: (expanded) => ipcRenderer.send('notch:set-expanded', Boolean(expanded)),
+  setMascotTracking: (enabled) => ipcRenderer.send('notch:mascot-tracking', Boolean(enabled)),
+  quit: () => ipcRenderer.send('notch:quit'),
+  recenter: () => ipcRenderer.send('notch:recenter'),
+  getHealth: () => ipcRenderer.invoke('notch:get-health'),
+
+  // Bridge / Native Windows controls (in-notch, no Settings app redirects)
+  getInitialState: () => ipcRenderer.invoke('notch:get-initial-state'),
+  setVolume: (value) => ipcRenderer.invoke('bridge:set-volume', value),
+  toggleMute: (muted) => ipcRenderer.invoke('bridge:toggle-mute', muted),
+  setAudioDevice: (deviceId) => ipcRenderer.invoke('bridge:set-audio-device', deviceId),
+  setBrightness: (value) => ipcRenderer.invoke('bridge:set-brightness', value),
+  setToggle: (name, value) => ipcRenderer.invoke('bridge:set-toggle', { name, value }),
+  mediaAction: (action, value) => ipcRenderer.invoke('bridge:media-action', { action, value }),
+  refreshMetrics: () => ipcRenderer.invoke('bridge:refresh-metrics'),
+  quickAction: (name) => ipcRenderer.invoke('bridge:quick-action', name),
+
+  // Persistent store (tasks, notes, shelf, clipboard, settings)
+  saveTasks: (tasks) => ipcRenderer.invoke('store:save-tasks', tasks),
+  saveNotes: (notes) => ipcRenderer.invoke('store:save-notes', notes),
+  saveShelf: (shelf) => ipcRenderer.invoke('store:save-shelf', shelf),
+  saveSettings: (settings) => ipcRenderer.invoke('store:save-settings', settings),
+
+  // Clipboard helpers
+  copyText: (text) => ipcRenderer.invoke('clipboard:copy', text),
+  deleteClip: (id) => ipcRenderer.invoke('clipboard:delete', id),
+  pinClip: (id) => ipcRenderer.invoke('clipboard:pin', id),
+  clearClips: () => ipcRenderer.invoke('clipboard:clear'),
+
+  // File Shelf helpers
+  getPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file);
+    } catch {
+      return file && file.path ? file.path : '';
+    }
+  },
+  openFile: (filePath) => ipcRenderer.invoke('shell:open-path', filePath),
+  revealFile: (filePath) => ipcRenderer.invoke('shell:reveal-path', filePath),
+  pickShelfFiles: () => ipcRenderer.invoke('shell:pick-files'),
+  transferFile: (srcPath, mode) => ipcRenderer.invoke('shell:transfer-file', { srcPath, mode }),
+
+  // Win-Notch 2.0 — Smart Live Activities API
+  getActivities: () => ipcRenderer.invoke('activity:get-snapshot'),
+  registerActivity: (payload) => ipcRenderer.invoke('activity:register', payload),
+  updateActivity: (id, patch) => ipcRenderer.invoke('activity:update', { id, patch }),
+  completeActivity: (id, opts) => ipcRenderer.invoke('activity:complete', { id, opts }),
+  dismissActivity: (id) => ipcRenderer.invoke('activity:dismiss', id),
+  pinActivity: (id, pinned) => ipcRenderer.invoke('activity:pin', { id, pinned }),
+  cycleActivity: (direction) => ipcRenderer.invoke('activity:cycle', direction),
+  clearCompletedActivities: () => ipcRenderer.invoke('activity:clear-completed'),
+  syncTimerActivity: (timerPayload) => ipcRenderer.send('activity:sync-timer', timerPayload),
+  pickAndTransferFile: (mode) => ipcRenderer.invoke('activity:pick-and-transfer', mode),
+
+  // Notifications
+  notify: (title, body) => ipcRenderer.invoke('notch:notify', { title, body }),
+
+  // Main -> Renderer events
+  onBridgeState: (cb) => {
+    const handler = (_, data) => cb(data);
+    ipcRenderer.on('bridge:state', handler);
+    return () => ipcRenderer.removeListener('bridge:state', handler);
+  },
+  onActivitiesUpdate: (cb) => {
+    const handler = (_, snapshot) => cb(snapshot);
+    ipcRenderer.on('activity:update', handler);
+    return () => ipcRenderer.removeListener('activity:update', handler);
+  },
+  onClipboardUpdate: (cb) => {
+    const handler = (_, items) => cb(items);
+    ipcRenderer.on('clipboard:update', handler);
+    return () => ipcRenderer.removeListener('clipboard:update', handler);
+  },
+  onCursorLook: (cb) => {
+    const handler = (_, look) => cb(look);
+    ipcRenderer.on('mascot:look', handler);
+    return () => ipcRenderer.removeListener('mascot:look', handler);
+  },
+  onCommand: (cb) => {
+    const handler = (_, cmd) => cb(cmd);
+    ipcRenderer.on('notch:command', handler);
+    return () => ipcRenderer.removeListener('notch:command', handler);
+  },
+});

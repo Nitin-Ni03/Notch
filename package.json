@@ -1,0 +1,21 @@
+{
+  "name": "win-notch",
+  "version": "1.0.0",
+  "description": "A functional Dynamic Island / Notch for Windows laptops with media control, volume, brightness, tasks, focus timer, clipboard history, file shelf, notes, and system controls.",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "windows",
+    "notch",
+    "dynamic-island",
+    "media-control",
+    "electron"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}
