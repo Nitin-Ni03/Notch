@@ -7,6 +7,7 @@
  *   happy | error | sleeping
  * ========================================================================== */
 
+import useQuietMotion from '../useQuietMotion';
 import React, { useEffect, useState } from 'react';
 import { motion, useMotionValue, useSpring } from 'framer-motion';
 import { useNotchStore } from '../../store/useNotchStore';
@@ -38,7 +39,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
   const mascotStyle = useNotchStore((s) => s.settings.mascotStyle || 'classic');
   const mascotPreset = useNotchStore((s) => s.settings.mascotPreset || 'playful');
   const mascotIdleDrift = useNotchStore((s) => s.settings.mascotIdleDrift !== false);
-  const reducedMotion = useNotchStore((s) => Boolean(s.settings.reducedMotion));
+  const reducedMotion = useQuietMotion();
 
   const tempExpr = useNotchStore((s) => s.mascot.tempExpr);
   const cursorNear = useNotchStore((s) => s.mascot.cursorNear);
@@ -65,6 +66,12 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
   const eyeY = useSpring(rawY, springConfig);
 
   useEffect(() => {
+    if (reducedMotion) {
+      rawX.set(0);
+      rawY.set(0);
+      setCursorNear(false);
+      return;
+    }
     if (!showMascot || forcedState || !window.notch?.onCursorLook) return;
     let lastLookAt = 0;
 
@@ -176,7 +183,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
       }
       transition={
         expr === 'listening' || expr === 'speaking'
-          ? { repeat: Infinity, duration: expr === 'listening' ? 1.25 : 0.75, ease: 'easeInOut' }
+          ? { repeat: reducedMotion ? 0 : Infinity, duration: expr === 'listening' ? 1.25 : 0.75, ease: 'easeInOut' }
           : { type: 'spring', stiffness: 420, damping: 26 }
       }
       aria-hidden={!onClick}
@@ -241,7 +248,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
                 fontWeight="700"
                 fill="var(--accent)"
                 animate={{ y: [0, -2.5, 0], opacity: [0.45, 0.95, 0.45] }}
-                transition={{ repeat: Infinity, duration: 2.2, ease: 'easeInOut' }}
+                transition={{ repeat: reducedMotion ? 0 : Infinity, duration: 2.2, ease: 'easeInOut' }}
               >
                 z
               </motion.text>
@@ -283,7 +290,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
               fill={eyeColor}
               style={{ transformOrigin: 'center' }}
               animate={
-                expr === 'blinking'
+                reducedMotion ? { scaleY: 1, scaleX: 1, y: 0 } : expr === 'blinking'
                   ? { scaleY: 0.12, scaleX: 1.08 }
                   : expr === 'following_cursor'
                     ? { scaleY: 1.1, scaleX: 1.05 }
@@ -297,7 +304,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
               }
               transition={
                 expr === 'thinking' || expr === 'speaking' || expr === 'listening'
-                  ? { repeat: Infinity, duration: expr === 'speaking' ? 0.65 : 1.4, ease: 'easeInOut' }
+                  ? { repeat: reducedMotion ? 0 : Infinity, duration: expr === 'speaking' ? 0.65 : 1.4, ease: 'easeInOut' }
                   : { duration: 0.14 }
               }
             />
@@ -310,7 +317,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
               fill={eyeColor}
               style={{ transformOrigin: 'center' }}
               animate={
-                expr === 'blinking'
+                reducedMotion ? { scaleY: 1, scaleX: 1, y: 0 } : expr === 'blinking'
                   ? { scaleY: 0.12, scaleX: 1.08 }
                   : expr === 'following_cursor'
                     ? { scaleY: 1.1, scaleX: 1.05 }
@@ -324,7 +331,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
               }
               transition={
                 expr === 'thinking' || expr === 'speaking' || expr === 'listening'
-                  ? { repeat: Infinity, duration: expr === 'speaking' ? 0.65 : 1.4, ease: 'easeInOut' }
+                  ? { repeat: reducedMotion ? 0 : Infinity, duration: expr === 'speaking' ? 0.65 : 1.4, ease: 'easeInOut' }
                   : { duration: 0.14 }
               }
             />

@@ -32,7 +32,7 @@ const TOGGLE_DEFS = [
     key: 'wifi',
     label: 'Wi-Fi',
     icon: Wifi,
-    getStateText: (tg) => (tg.wifiAvailable ? (tg.wifi ? 'Connected' : 'Off') : 'Unavailable'),
+    getStateText: (tg) => (tg.wifiAvailable ? (tg.wifi ? 'On' : 'Off') : 'Unavailable'),
   },
   {
     key: 'bluetooth',
@@ -107,13 +107,17 @@ export default function ControlCenterPanel() {
               whileHover={{ scale: 1.02, y: -1 }}
               whileTap={{ scale: 0.96 }}
               onClick={() => toggleSystemControl(item.key)}
-              disabled={isBusy}
+              aria-pressed={isOn}
+              disabled={!window.notch || isBusy || tg[item.key + 'Available'] === false}
               className={`relative overflow-hidden flex flex-col items-start justify-between gap-2.5 p-2.5 rounded-2xl border text-left transition-colors ${
                 isOn
                   ? 'bg-[var(--accent-soft)] border-[var(--accent)] shadow-[0_0_16px_var(--accent-glow)]'
                   : 'bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--surface-hover)]'
               } ${isBusy ? 'opacity-70' : ''}`}
             >
+              <span aria-hidden="true" className="switch-track">
+                <motion.span animate={{ x: isOn ? 12 : 0 }} transition={{ type: 'spring', stiffness: 500, damping: 32 }} />
+              </span>
               <div
                 className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                   isOn ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'bg-white/10 text-[var(--text-dim)]'
@@ -124,7 +128,7 @@ export default function ControlCenterPanel() {
               <div className="w-full min-w-0">
                 <div className="text-[11.5px] font-semibold text-[var(--text)] truncate">{item.label}</div>
                 <div className={`text-[10px] truncate mt-0.5 ${isOn ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-muted)]'}`}>
-                  {isBusy ? 'Updating...' : item.getStateText(tg)}
+                  {isBusy ? 'Updating…' : window.notch ? item.getStateText(tg) : 'Unavailable'}
                 </div>
               </div>
             </motion.button>
@@ -138,6 +142,7 @@ export default function ControlCenterPanel() {
           <button
             type="button"
             onClick={toggleMute}
+            disabled={!audio.available}
             title="Toggle Mute"
             className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
               audio.muted
@@ -151,18 +156,19 @@ export default function ControlCenterPanel() {
             <div className="flex items-center justify-between text-[11px] mb-1">
               <span className="text-[var(--text-dim)]">Master Volume</span>
               <span className="font-semibold text-[var(--text)] tabular">
-                {audio.muted ? 'Muted' : `${audio.volume || 0}%`}
+                {!audio.available ? 'N/A' : audio.muted ? 'Muted' : `${audio.volume || 0}%`}
               </span>
             </div>
             <input
               type="range"
               min="0"
               max="100"
-              value={audio.volume || 0}
+              disabled={!audio.available}
+              value={audio.available ? audio.volume : 0}
               onPointerDown={() => setDraggingSlider(true)}
               onPointerUp={() => setDraggingSlider(false)}
               onChange={(e) => setVolume(e.target.value)}
-              style={{ '--pct': `${audio.volume || 0}%` }}
+              style={{ '--pct': `${audio.available ? audio.volume : 0}%` }}
               className="hud-range"
               aria-label="Master Volume"
             />
@@ -189,11 +195,11 @@ export default function ControlCenterPanel() {
               min="0"
               max="100"
               disabled={!bright.available}
-              value={bright.available ? bright.value : 100}
+              value={bright.available ? bright.value : 0}
               onPointerDown={() => setDraggingSlider(true)}
               onPointerUp={() => setDraggingSlider(false)}
               onChange={(e) => setBrightness(e.target.value)}
-              style={{ '--pct': `${bright.available ? bright.value : 100}%` }}
+              style={{ '--pct': `${bright.available ? bright.value : 0}%` }}
               className="hud-range"
               aria-label="Display Brightness"
             />
@@ -206,6 +212,7 @@ export default function ControlCenterPanel() {
         <div ref={dropdownRef} className="relative flex flex-col">
           <button
             type="button"
+            aria-expanded={audioMenuOpen}
             onClick={() => setAudioMenuOpen((v) => !v)}
             className="w-full h-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] hover:border-[var(--accent)] transition-colors"
           >
@@ -216,7 +223,7 @@ export default function ControlCenterPanel() {
               <div className="text-left min-w-0">
                 <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Audio Output</div>
                 <div className="text-[12px] font-semibold text-[var(--text)] truncate">
-                  {activeDev ? activeDev.name : 'Default Speakers'}
+                  {activeDev ? activeDev.name : audio.available ? 'Default output' : 'Unavailable'}
                 </div>
               </div>
             </div>
@@ -283,6 +290,7 @@ export default function ControlCenterPanel() {
             <button
               type="button"
               onClick={() => mediaAction('prev')}
+              disabled={!media.hasSession || !media.canPrev}
               className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text)] flex items-center justify-center transition-colors"
               title="Previous"
             >
@@ -291,6 +299,7 @@ export default function ControlCenterPanel() {
             <button
               type="button"
               onClick={() => mediaAction('toggle')}
+              disabled={!media.hasSession}
               className="w-7 h-7 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] flex items-center justify-center transition-transform active:scale-95"
               title="Play / Pause"
             >
@@ -299,6 +308,7 @@ export default function ControlCenterPanel() {
             <button
               type="button"
               onClick={() => mediaAction('next')}
+              disabled={!media.hasSession || !media.canNext}
               className="w-7 h-7 rounded-full hover:bg-white/10 text-[var(--text)] flex items-center justify-center transition-colors"
               title="Next"
             >

@@ -6,6 +6,7 @@
  * and transitions smoothly between panels via Framer Motion.
  * ========================================================================== */
 
+import useQuietMotion from '../useQuietMotion';
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -59,6 +60,7 @@ const TOOL_TABS = [
 ];
 
 export default function ExpandedHub() {
+  const quiet = useQuietMotion();
   const activePanel = useNotchStore((s) => s.activePanel);
   const setActivePanel = useNotchStore((s) => s.setActivePanel);
   const settings = useNotchStore((s) => s.settings);
@@ -137,16 +139,18 @@ export default function ExpandedHub() {
             return (
               <button
                 key={tab.id}
+                aria-pressed={active}
+                title={tab.label}
                 type="button"
                 onClick={() => setActivePanel(tab.id)}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${
+                className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                   active
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
                     : 'text-[var(--text-dim)] hover:text-[var(--text)] hover:bg-white/5'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
+                {(active || !isLauncher) && <span>{tab.label}</span>}
                 {badge > 0 && (
                   <span className="px-1.5 h-3.5 leading-[14px] rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-[9px] font-bold tabular">
                     {badge}
@@ -169,6 +173,7 @@ export default function ExpandedHub() {
                   key={tool.id}
                   type="button"
                   onClick={() => setActivePanel(tool.id)}
+                  aria-pressed={active}
                   title={tool.label}
                   className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                     active
@@ -239,10 +244,11 @@ export default function ExpandedHub() {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={activePanel}
+            data-panel={activePanel}
             initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
             exit={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-            transition={{ duration: 0.14 }}
+            transition={{ duration: quiet ? 0 : 0.14 }}
             className="w-full h-full"
           >
             {renderPanel()}

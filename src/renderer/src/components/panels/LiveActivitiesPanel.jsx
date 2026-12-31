@@ -6,6 +6,7 @@
  * inline controls, Pin-to-pill, Dismiss, and inline activity/transfer creator.
  * ========================================================================== */
 
+import useQuietMotion from '../useQuietMotion';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -47,6 +48,7 @@ function TypeIcon({ type }) {
 }
 
 export default function LiveActivitiesPanel() {
+  const quiet = useQuietMotion();
   const live = useNotchStore((s) => s.live);
   const timer = useNotchStore((s) => s.timer);
   const startTimer = useNotchStore((s) => s.startTimer);
@@ -368,7 +370,7 @@ export default function LiveActivitiesPanel() {
                 {showBar && (
                   <div className="flex items-center gap-2 mt-2">
                     <div className="flex-1 h-1 rounded-full bg-white/10 overflow-hidden">
-                      {act.indeterminate && act.status === 'active' ? (
+                      {!quiet && act.indeterminate && act.status === 'active' ? (
                         <motion.div
                           className="h-full w-1/3 rounded-full bg-[var(--accent)]"
                           animate={{ x: ['-100%', '300%'] }}

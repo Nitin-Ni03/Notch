@@ -34,7 +34,7 @@ const NAV_SECTIONS = [
 ];
 
 const ACCENTS = [
-  { id: 'violet', hex: '#a855f7', label: 'Violet' },
+  { id: 'violet', hex: '#bd9aff', label: 'Violet' },
   { id: 'blue', hex: '#60a5fa', label: 'Blue' },
   { id: 'emerald', hex: '#34d399', label: 'Emerald' },
   { id: 'amber', hex: '#fbbf24', label: 'Amber' },
@@ -52,6 +52,7 @@ function ToggleRow({ label, hint, checked, onChange }) {
       <button
         type="button"
         role="switch"
+        aria-label={label}
         aria-checked={Boolean(checked)}
         onClick={() => onChange(!checked)}
         className={`relative w-8 h-[18px] rounded-full transition-colors shrink-0 ${
@@ -78,6 +79,7 @@ function SliderRow({ label, valueText, min, max, step = 1, value, onChange }) {
       </div>
       <input
         type="range"
+        aria-label={label}
         min={min}
         max={max}
         step={step}
@@ -156,6 +158,7 @@ export default function SettingsPanel() {
             return (
               <button
                 key={s.id}
+                aria-current={active ? "page" : undefined}
                 type="button"
                 onClick={() => setSettingsSection(s.id)}
                 className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[11.5px] font-medium text-left transition-colors ${
@@ -181,7 +184,8 @@ export default function SettingsPanel() {
       </div>
 
       {/* Right Active Settings Page */}
-      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3.5 overflow-y-auto hud-scroll flex flex-col gap-2">
+      <div key={section} className="min-h-0 bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-3.5 overflow-y-auto hud-scroll flex flex-col gap-2">
+        <h2 className="text-base font-semibold tracking-tight">{NAV_SECTIONS.find(item => item.id === section)?.label}</h2>
         {section === 'appearance' && (
           <>
             <SegRow
@@ -215,7 +219,7 @@ export default function SettingsPanel() {
                 })}
                 <input
                   type="color"
-                  value={settings.accentHex || '#a855f7'}
+                  value={settings.accentHex || '#bd9aff'}
                   onChange={(e) => updateSettings({ accent: 'custom', accentHex: e.target.value })}
                   title="Custom accent color"
                   className="w-5 h-5 rounded cursor-pointer bg-transparent border-0 p-0"
@@ -300,7 +304,7 @@ export default function SettingsPanel() {
             />
             <ToggleRow
               label="Start Minimized (Compact Notch Mode)"
-              hint="Launch silently into compact floating pill without opening Control Center"
+              hint="Open compactly on manual launch. Windows sign-in always starts compact."
               checked={settings.startMinimized !== false}
               onChange={(startMinimized) => updateSettings({ startMinimized })}
             />

@@ -11,7 +11,7 @@ const validator = require('../services/ipcValidator');
 const { TOPICS } = require('./eventBus');
 
 function registerIpcHandlers({
-  ipcMain,
+  ipcMain: transport,
   dialog,
   shell,
   app,
@@ -31,6 +31,29 @@ function registerIpcHandlers({
 }) {
   const unsubscribers = [];
 
+  // Only the island top frame owns the preload capabilities.
+  function trusted(event) {
+    const win = windowManager.mainWindow;
+    return win && !win.isDestroyed() && event.sender === win.webContents &&
+      event.senderFrame && event.senderFrame === win.webContents.mainFrame;
+  }
+  const ipcMain = {
+    handle(channel, callback) {
+      transport.handle(channel, (event, ...args) => {
+        if (!trusted(event)) throw new Error('Unauthorized IPC sender');
+        return callback(event, ...args);
+      });
+      unsubscribers.push(() => transport.removeHandler(channel));
+    },
+    on(channel, callback) {
+      const listener = (event, ...args) => {
+        if (trusted(event)) callback(event, ...args);
+      };
+      transport.on(channel, listener);
+      unsubscribers.push(() => transport.removeListener(channel, listener));
+    },
+  };
+
   // Helper building full bridge snapshot for renderer compatibility
   const buildBridgePayload = () => {
     const sys = windowsSystemService.getState();
@@ -44,19 +67,21 @@ function registerIpcHandlers({
     };
   };
 
+  let lastTitle;
+  let lastPlaying;
   // Relay central eventBus events to renderer
   unsubscribers.push(
     eventBus.subscribe(TOPICS.BRIDGE_POLL, ({ systemEvents }) => {
       const m = mediaService.getState();
       const events = { ...(systemEvents || {}) };
-      if (m._lastBroadcastTitle !== m.title && m.hasSession && m.title) {
+      if (lastTitle !== m.title && m.hasSession && m.title) {
         events.trackChanged = true;
       }
-      if (m._lastBroadcastPlaying !== undefined && m._lastBroadcastPlaying !== m.isPlaying) {
+      if (lastPlaying !== undefined && lastPlaying !== m.isPlaying) {
         events.playStateChanged = true;
       }
-      m._lastBroadcastTitle = m.title;
-      m._lastBroadcastPlaying = m.isPlaying;
+      lastTitle = m.title;
+      lastPlaying = m.isPlaying;
       windowManager.send('bridge:state', { state: buildBridgePayload(), events });
     })
   );
@@ -80,8 +105,10 @@ function registerIpcHandlers({
   );
 
   unsubscribers.push(
-    eventBus.subscribe(TOPICS.NOTIFICATION_ADDED, ({ record, snapshot }) => {
+    eventBus.subscribe(TOPICS.NOTIFICATION_ADDED, ({ snapshot }) => {
       windowManager.send('notification:update', snapshot);
+    }),
+    eventBus.subscribe(TOPICS.NOTIFICATION_TOAST, (record) => {
       windowManager.send('notification:incoming', record);
     })
   );
@@ -99,10 +126,10 @@ function registerIpcHandlers({
   );
 
   // ---------------- Window & App Controls ----------------
-  ipcMain.on('notch:ignore-mouse', (_, ignore) => windowManager.setIgnoreMouse(Boolean(ignore)));
-  ipcMain.on('notch:set-focusable', (_, focusable) => windowManager.setFocusable(Boolean(focusable)));
-  ipcMain.on('notch:set-expanded', (_, expanded) => bridgeService.setExpanded(Boolean(expanded)));
-  ipcMain.on('notch:mascot-tracking', (_, enabled) => windowManager.setMascotTracking(Boolean(enabled)));
+  ipcMain.on('notch:ignore-mouse', (_, ignore) => typeof ignore === 'boolean' && windowManager.setIgnoreMouse(Boolean(ignore)));
+  ipcMain.on('notch:set-focusable', (_, focusable) => typeof focusable === 'boolean' && windowManager.setFocusable(Boolean(focusable)));
+  ipcMain.on('notch:set-expanded', (_, expanded) => typeof expanded === 'boolean' && bridgeService.setExpanded(Boolean(expanded)));
+  ipcMain.on('notch:mascot-tracking', (_, enabled) => typeof enabled === 'boolean' && windowManager.setMascotTracking(Boolean(enabled)));
   ipcMain.on('notch:recenter', () => windowManager.positionTopCenter());
   ipcMain.on('notch:quit', () => lifecycle.quit());
 
@@ -120,7 +147,7 @@ function registerIpcHandlers({
       logFile: logger.filePath,
       schemaVersion: storeService.getAll().schemaVersion,
     },
-    launchInBackground: lifecycle.launchedInBackground || Boolean(storeService.getSettings().startMinimized),
+    launchInBackground: lifecycle.launchedInBackground || storeService.getSettings().startMinimized !== false,
     platform: process.platform,
   }));
 
@@ -344,7 +371,12 @@ function registerIpcHandlers({
   });
   ipcMain.handle('activity:cycle', (_, direction) => activityService.cycle(Number(direction) < 0 ? -1 : 1));
   ipcMain.handle('activity:clear-completed', () => activityService.clearCompleted());
-  ipcMain.on('activity:sync-timer', (_, t) => activityService.syncTimer(t));
+  ipcMain.on('activity:sync-timer', (_, t) => {
+    if (typeof t?.visible !== 'boolean' || typeof t.running !== 'boolean') return;
+    if (!['countdown', 'stopwatch'].includes(t.mode)) return;
+    if (![t.totalSec, t.remainingSec, t.elapsedSec].every(n => Number.isFinite(n) && n >= 0)) return;
+    activityService.syncTimer(t);
+  });
 
   ipcMain.handle('activity:pick-and-transfer', async (_, mode) => {
     const win = windowManager.mainWindow;

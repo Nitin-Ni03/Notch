@@ -1,3 +1,4 @@
+import Waveform from '../Waveform';
 /* ============================================================================
  * Win-Notch 2.0 — Media HUD Panel (Real WinRT GSMTC Integration)
  *
@@ -18,7 +19,6 @@ function formatTimeMs(ms) {
 export default function MediaPanel() {
   const media = useNotchStore((s) => s.bridge.media);
   const mediaSyncedAt = useNotchStore((s) => s.mediaSyncedAt);
-  const settings = useNotchStore((s) => s.settings);
   const mediaAction = useNotchStore((s) => s.mediaAction);
   const setDraggingSlider = useNotchStore((s) => s.setDraggingSlider);
   const draggingSlider = useNotchStore((s) => s.draggingSlider);
@@ -41,9 +41,9 @@ export default function MediaPanel() {
   const pct = (sliderVal / 1000) * 100;
 
   return (
-    <div className="h-full flex items-center gap-5 p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
+    <div className="media-stage h-full flex items-center gap-5 p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
       {/* Album Artwork */}
-      <div className="w-40 h-40 rounded-2xl overflow-hidden bg-white/5 border border-[var(--border)] flex items-center justify-center shrink-0 shadow-lg">
+      <div className="album-cover w-44 h-44 rounded-2xl overflow-hidden bg-white/5 border border-[var(--border)] flex items-center justify-center shrink-0 shadow-lg">
         {media.hasSession && media.thumbnail ? (
           <img src={media.thumbnail} alt="" className="w-full h-full object-cover" />
         ) : (
@@ -55,7 +55,7 @@ export default function MediaPanel() {
       </div>
 
       {/* Track Metadata & Controls */}
-      <div className="flex-1 min-w-0 flex flex-col justify-between h-40 py-0.5">
+      <div className="flex-1 min-w-0 flex flex-col justify-between h-52 py-0.5">
         <div>
           <div className="flex items-center justify-between gap-3">
             <span className="px-2.5 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[10.5px] font-semibold">
@@ -63,28 +63,10 @@ export default function MediaPanel() {
             </span>
 
             {/* Animated Audio Waveform */}
-            <div className="flex items-end gap-[3px] h-4" aria-hidden="true">
-              {[0, 1, 2, 3, 4, 5].map((idx) => (
-                <motion.span
-                  key={idx}
-                  className="w-[2.5px] rounded-full bg-[var(--accent)]"
-                  animate={
-                    media.hasSession && media.isPlaying && settings.waveformAnimation !== false && !settings.reducedMotion
-                      ? { height: ['4px', `${10 + (idx % 3) * 3}px`, '5px', `${13 - (idx % 2) * 3}px`, '4px'] }
-                      : { height: '4px', opacity: 0.45 }
-                  }
-                  transition={{
-                    repeat: Infinity,
-                    duration: 0.85,
-                    delay: idx * 0.11,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
-            </div>
+            <Waveform />
           </div>
 
-          <h2 className="text-[17px] font-bold text-[var(--text)] truncate mt-2">
+          <h2 className="text-[21px] font-bold text-[var(--text)] truncate mt-2">
             {media.hasSession && media.title ? media.title : 'Nothing playing right now'}
           </h2>
           <p className="text-[12.5px] text-[var(--text-dim)] truncate mt-0.5">
@@ -130,7 +112,7 @@ export default function MediaPanel() {
               type="button"
               whileTap={{ scale: 0.9 }}
               onClick={() => mediaAction('prev')}
-              disabled={!media.hasSession}
+              disabled={!media.hasSession || !media.canPrev}
               className="w-9 h-9 rounded-full hover:bg-white/10 text-[var(--text)] flex items-center justify-center transition-colors disabled:opacity-40"
               title="Previous"
             >
@@ -153,7 +135,7 @@ export default function MediaPanel() {
               type="button"
               whileTap={{ scale: 0.9 }}
               onClick={() => mediaAction('next')}
-              disabled={!media.hasSession}
+              disabled={!media.hasSession || !media.canNext}
               className="w-9 h-9 rounded-full hover:bg-white/10 text-[var(--text)] flex items-center justify-center transition-colors disabled:opacity-40"
               title="Next"
             >

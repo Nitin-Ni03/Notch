@@ -2,10 +2,11 @@
  * Win-Notch 2.0 — Dynamic Island Shell & Spring Geometry Engine
  *
  * Smoothly morphs between all 9 Dynamic Island states with Framer Motion
- * springs, static GPU-friendly frosted glass backdrop, concave top ears,
+ * springs, static GPU-friendly frosted glass backdrop, floating pill,
  * subtle hover/idle glow, and global file drop-to-Shelf support.
  * ========================================================================== */
 
+import useQuietMotion from '../useQuietMotion';
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useNotchStore } from '../../store/useNotchStore';
@@ -41,12 +42,13 @@ export default function DynamicIslandShell({ children }) {
   const snapshot = useNotchStore.getState().getIslandSnapshot();
   const { islandState, surfaceMode, underlyingState, geometry, featuredActivity } = snapshot;
 
-  const transition = getSpringTransition(settings.animSpeed, settings.reducedMotion);
+  const quiet = useQuietMotion();
+  const transition = getSpringTransition(settings.animSpeed, quiet);
   const showBreath =
     surfaceMode === SURFACE_MODES.COMPACT &&
     islandState === ISLAND_STATES.IDLE &&
     settings.idleBreathing !== false &&
-    !settings.reducedMotion;
+    !quiet;
 
   const showHoverGlow =
     (islandState === ISLAND_STATES.HOVER || surfaceMode === SURFACE_MODES.EXPANDED || dragOverNotch) &&
@@ -101,26 +103,23 @@ export default function DynamicIslandShell({ children }) {
         onDrop={handleDrop}
         className="flex items-start pointer-events-auto"
       >
-        {/* Left Concave Ear */}
-        <svg className="w-4 h-4 shrink-0 fill-[var(--bg)]" viewBox="0 0 18 18" aria-hidden="true">
-          <path d="M0 0 H18 V18 C18 8.059 9.941 0 0 0 Z" />
-        </svg>
 
         {/* Morphing Dynamic Island Container */}
         <motion.div
           role="region"
           aria-label="WinNotch 2.0 Dynamic Island"
+          initial={false}
+          data-quiet={quiet || undefined}
+          data-surface={surfaceMode}
           data-island-state={islandState}
           animate={{
             width: geometry.width,
             height: geometry.height,
-            borderBottomLeftRadius: geometry.borderRadius,
-            borderBottomRightRadius: geometry.borderRadius,
+            borderRadius: geometry.borderRadius,
           }}
           transition={transition}
           style={{
-            borderTopLeftRadius: 0,
-            borderTopRightRadius: 0,
+            marginTop: 6,
             boxShadow: dragOverNotch
               ? '0 0 0 2px var(--accent) inset, 0 0 28px var(--accent-glow), 0 18px 42px rgba(0,0,0,0.58)'
               : showHoverGlow
@@ -151,7 +150,7 @@ export default function DynamicIslandShell({ children }) {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.14 }}
+                  transition={{ duration: quiet ? 0 : 0.14 }}
                   className="w-full h-full"
                 >
                   <CompactNotch
@@ -168,7 +167,7 @@ export default function DynamicIslandShell({ children }) {
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.14 }}
+                  transition={{ duration: quiet ? 0 : 0.14 }}
                   className="w-full h-full"
                 >
                   <TransientToast />
@@ -181,7 +180,7 @@ export default function DynamicIslandShell({ children }) {
                   initial={{ opacity: 0, y: -4 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.16 }}
+                  transition={{ duration: quiet ? 0 : 0.16 }}
                   className="w-full h-full"
                 >
                   {children}
@@ -191,10 +190,6 @@ export default function DynamicIslandShell({ children }) {
           </div>
         </motion.div>
 
-        {/* Right Concave Ear */}
-        <svg className="w-4 h-4 shrink-0 fill-[var(--bg)]" viewBox="0 0 18 18" aria-hidden="true">
-          <path d="M18 0 H0 V18 C0 8.059 8.059 0 18 0 Z" />
-        </svg>
       </div>
     </div>
   );
