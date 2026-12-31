@@ -66,12 +66,17 @@ class MediaService {
   }
 
   async performAction(action, value) {
-    const res = await this.bridgeService.sendCommand({ cmd: 'media.action', action, value });
+    await this.command(action, value);
+    return this.state;
+  }
+
+  async command(action, value) {
+    const res = await this.bridgeService.sendCommand(action === 'select' ? { cmd: 'media.select', source: value } : { cmd: 'media.action', action, value });
     if (res && res.media) {
       this.ingest(res.media, false);
       this.eventBus.publish(TOPICS.BRIDGE_STATE_CHANGED, { events: {} });
     }
-    return this.state;
+    return { ok: res?.ok === true };
   }
 
   dispose() {

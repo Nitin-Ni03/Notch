@@ -103,7 +103,12 @@ export default function App() {
       if (api.onCommand) {
         unsubs.push(api.onCommand(({ type, payload }) => {
           const cur = useNotchStore.getState();
-          if (type === 'toggle-expand') {
+          if (type === 'start_focus') {
+            cur.setTimerMinutes(payload.minutes);
+            cur.startTimer();
+          } else if (type === 'create_task') {
+            cur.addTask(payload.title);
+          } else if (type === 'toggle-expand') {
             if (cur.surfaceMode === SURFACE_MODES.EXPANDED) cur.collapseIsland();
             else cur.expandIsland(null, true);
           } else if (type === 'open-tab') {

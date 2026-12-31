@@ -80,13 +80,16 @@ class AppLifecycle {
       openAtLogin: Boolean(loginSettings.openAtLogin ?? settings.launchAtStartup),
       startMinimized: settings.startMinimized !== false,
       launchedInBackground: this.launchedInBackground,
+      launcherShortcut: this.registeredLauncherShortcut,
       execPath: process.execPath,
     };
   }
 
   registerShortcuts() {
     try {
-      this.globalShortcut.unregisterAll();
+      if (this.registeredLauncherShortcut) this.globalShortcut.unregister(this.registeredLauncherShortcut);
+      this.registeredLauncherShortcut = null;
+      this.globalShortcut.unregister('CommandOrControl+Shift+Space');
       const okMain = this.globalShortcut.register('CommandOrControl+Shift+Space', () => {
         this.eventBus.publish(TOPICS.ISLAND_COMMAND, { type: 'toggle-expand' });
       });
@@ -102,6 +105,11 @@ class AppLifecycle {
       if (okLauncher) {
         this.registeredLauncherShortcut = launcherShortcut;
       } else {
+        if (launcherShortcut !== 'CommandOrControl+Shift+J' &&
+            this.globalShortcut.register('CommandOrControl+Shift+J', () =>
+              this.eventBus.publish(TOPICS.ISLAND_COMMAND, { type: 'open-tab', payload: 'launcher' }))) {
+          this.registeredLauncherShortcut = 'CommandOrControl+Shift+J';
+        }
         this.logger.warn('shortcut', `Shortcut ${launcherShortcut} is held by Windows or another app; accessible via Island button or Ctrl+Shift+Space.`);
       }
     } catch (err) {

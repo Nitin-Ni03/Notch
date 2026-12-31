@@ -25,7 +25,7 @@ const PRIORITY = {
 const VALID_TYPES = new Set([
   'media',
   'download',
-  'file-op',
+  'file-op', 'upload', 'install', 'build', 'network', 'ai', 'alert', 'focus',
   'timer',
   'battery',
   'task',
@@ -105,12 +105,18 @@ class ActivityManager extends EventEmitter {
       ? Math.max(0, Math.min(120, Math.round(input.priority)))
       : (existing ? existing.priority : this._defaultPriorityForType(type));
 
+    const raw = input.status || existing?.status || 'active';
+    const status = raw === 'running' ? 'active' : raw === 'failed' ? 'error' : raw;
     const record = {
       id,
       type,
       title: input.title !== undefined ? String(input.title).slice(0, 140) : (existing?.title || 'Activity'),
       subtitle: input.subtitle !== undefined ? String(input.subtitle).slice(0, 180) : (existing?.subtitle || ''),
-      status: input.status || existing?.status || 'active', // 'active' | 'paused' | 'completed' | 'error'
+      status,
+      state: status === 'active' ? 'running' : status === 'error' ? 'failed' : status,
+      actions: ['pin', ...(input.dismissible === false ? [] : ['dismiss']),
+        ...(type === 'media' ? ['toggle','prev','next'] : []),
+        ...(type === 'timer' || type === 'focus' ? ['toggle','extend'] : [])],
       statusLabel: input.statusLabel !== undefined ? String(input.statusLabel).slice(0, 32) : (existing?.statusLabel || ''),
       metricText: input.metricText !== undefined ? String(input.metricText).slice(0, 32) : (existing?.metricText || ''),
       detailText: input.detailText !== undefined ? String(input.detailText).slice(0, 80) : (existing?.detailText || ''),
@@ -229,6 +235,7 @@ class ActivityManager extends EventEmitter {
    * (without adding it to dismissedSignatures).
    */
   remove(id) {
+    this.dismissedSignatures.delete(String(id));
     return this.dismiss(id, false);
   }
 
@@ -255,7 +262,7 @@ class ActivityManager extends EventEmitter {
   clearCompleted() {
     let removed = 0;
     for (const [id, act] of this.activities.entries()) {
-      if (act.status === 'completed' || act.status === 'error') {
+      if (act.status === 'completed' || ['error','cancelled'].includes(act.status)) {
         this._clearAutoDismiss(id);
         this.activities.delete(id);
         if (this.selectedId === id) this.selectedId = null;
@@ -305,14 +312,14 @@ class ActivityManager extends EventEmitter {
    * Get non-completed activities for compact pill display & cycling.
    */
   getActiveList() {
-    return this.getAll().filter((a) => a.status !== 'completed');
+    return this.getAll().filter((a) => !['completed','cancelled','error'].includes(a.status));
   }
 
   /**
    * Determine the featured activity for the compact collapsed pill.
    */
   getFeatured() {
-    const list = this.getAll();
+    const list = this.getAll().filter(a => !['cancelled', 'error'].includes(a.status));
     if (!list.length) return null;
 
     // Pinned item always wins

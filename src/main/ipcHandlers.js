@@ -11,7 +11,7 @@ const validator = require('../services/ipcValidator');
 const { TOPICS } = require('./eventBus');
 
 function registerIpcHandlers({
-  ipcMain: transport,
+  ipcMain: transport, desktop, dictation,
   dialog,
   shell,
   app,
@@ -128,7 +128,9 @@ function registerIpcHandlers({
   // ---------------- Window & App Controls ----------------
   ipcMain.on('notch:ignore-mouse', (_, ignore) => typeof ignore === 'boolean' && windowManager.setIgnoreMouse(Boolean(ignore)));
   ipcMain.on('notch:set-focusable', (_, focusable) => typeof focusable === 'boolean' && windowManager.setFocusable(Boolean(focusable)));
-  ipcMain.on('notch:set-expanded', (_, expanded) => typeof expanded === 'boolean' && bridgeService.setExpanded(Boolean(expanded)));
+  ipcMain.on('notch:set-expanded', (_, expanded, monitor) => {
+    if (typeof expanded === 'boolean') bridgeService.setExpanded(expanded, monitor === true);
+  });
   ipcMain.on('notch:mascot-tracking', (_, enabled) => typeof enabled === 'boolean' && windowManager.setMascotTracking(Boolean(enabled)));
   ipcMain.on('notch:recenter', () => windowManager.positionTopCenter());
   ipcMain.on('notch:quit', () => lifecycle.quit());
@@ -199,6 +201,10 @@ function registerIpcHandlers({
   });
 
   ipcMain.handle('bridge:media-action', (_, payload) => {
+    if (payload?.action === 'select' && typeof payload.value === 'string' &&
+        (!payload.value || mediaService.getState().sources?.includes(payload.value))) {
+      return mediaService.performAction('select', payload.value);
+    }
     const valid = validator.validateMediaAction(payload);
     if (!valid) return mediaService.getState();
     return mediaService.performAction(valid.action, valid.value);
@@ -247,6 +253,9 @@ function registerIpcHandlers({
     if (!clean) return storeService.getSettings();
 
     const updated = storeService.updateSettings(clean);
+    if ('aiHistory' in clean) aiService.remember();
+    if (clean.aiVoice === false) dictation.stop();
+    if (clean.localOnlyMode || clean.aiTools === false) aiService.cancel();
     if ('launchAtStartup' in clean) {
       lifecycle.applyStartupSetting(updated.launchAtStartup);
     }
@@ -403,6 +412,7 @@ function registerIpcHandlers({
     return true;
   });
 
+  ipcMain.handle('notification:listen', (_, enabled) => notificationService.listen(enabled === true));
   ipcMain.handle('notification:get-snapshot', () => notificationService.getSnapshot());
   ipcMain.handle('notification:push-preview', (_, payload) => {
     const clean = validator.validateNotificationInput(payload) || {
@@ -428,6 +438,15 @@ function registerIpcHandlers({
   ipcMain.handle('notification:clear-all', () => notificationService.clearAll());
 
   // ---------------- Quick Launcher ----------------
+  ipcMain.handle('windows:list', () => desktop.list());
+  ipcMain.handle('windows:act', (_, input) => desktop.act(input));
+  ipcMain.handle('launcher:folders', async (_, clear) => {
+    if (clear === true) return launcherService.indexFolders([]);
+    const choice = await dialog.showOpenDialog(windowManager.mainWindow, {
+      title: 'Index documents in these folders for this session', properties: ['openDirectory','multiSelections'],
+    });
+    return choice.canceled ? launcherService.files.size : launcherService.indexFolders(choice.filePaths);
+  });
   ipcMain.handle('launcher:search', (_, query) => launcherService.search(validator.validateLauncherQuery(query)));
   ipcMain.handle('launcher:execute', (_, payload) => {
     const valid = validator.validateLauncherExecute(payload);
@@ -437,6 +456,17 @@ function registerIpcHandlers({
   ipcMain.handle('launcher:refresh-index', () => launcherService.refreshAppIndex());
 
   // ---------------- AI Service Interface ----------------
+  ipcMain.handle('voice:start', () => dictation.start(aiService, level => windowManager.send('voice:meter', level)));
+  ipcMain.handle('voice:stop', () => dictation.stop());
+  ipcMain.handle('ai:run', (_, input) => aiService.run(input, delta => windowManager.send('ai:delta', delta)));
+  ipcMain.handle('ai:cancel', () => aiService.cancel());
+  ipcMain.handle('ai:history', () => aiService.history());
+  ipcMain.handle('ai:memory', (_, memory) => aiService.remember(memory));
+  ipcMain.handle('ai:clear', () => {
+    aiService.cancel();
+    aiService.messages = [];
+    return aiService.remember();
+  });
   ipcMain.handle('ai:get-status', () => aiService.getStatus());
   ipcMain.handle('ai:set-secret', (_, payload) => {
     const valid = validator.validateSecretInput(payload);

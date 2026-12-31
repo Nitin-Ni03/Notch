@@ -412,6 +412,7 @@ export default function SettingsPanel() {
               ]}
               onChange={(launcherShortcut) => updateSettings({ launcherShortcut })}
             />
+            <small>Registered shortcut · {startup.launcherShortcut || 'Unavailable — use the search icon'}</small>
           </>
         )}
 
@@ -441,7 +442,7 @@ export default function SettingsPanel() {
               </div>
               <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                 <span>Windows Notification Listener</span>
-                <span>{notifications.windowsListener?.phase || 'prepared-for-phase-3'}</span>
+                <span>{notifications.windowsListener?.active ? 'Collecting' : 'Off'}</span>
               </div>
               <div className="flex items-center gap-2 pt-1">
                 <button

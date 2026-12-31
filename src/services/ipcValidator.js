@@ -25,7 +25,7 @@ const ALLOWED_THEME_MODES = new Set(['auto', 'dark', 'light']);
 const ALLOWED_TRACKING_FREQS = new Set(['off', 'low', 'balanced', 'high']);
 const ALLOWED_MASCOT_PRESETS = new Set(['playful', 'calm', 'energetic', 'minimal']);
 const ALLOWED_MASCOT_STYLES = new Set(['classic', 'round', 'cyber']);
-const ALLOWED_AI_PROVIDERS = new Set(['local', 'cloud']);
+const ALLOWED_AI_PROVIDERS = new Set(['local', 'cloud', 'auto']);
 
 function clampInt(val, min, max, fallback) {
   const n = Number(val);
@@ -146,6 +146,7 @@ function validateSettingsPatch(patch) {
   const clean = {};
 
   const boolKeys = [
+    'watchJobs', 'networkActivity', 'aiTools', 'aiSpeech', 'aiVoice', 'aiHistory',
     'hoverToExpand',
     'alwaysOnTop',
     'showClockInPill',
@@ -169,7 +170,7 @@ function validateSettingsPatch(patch) {
     'notificationSounds',
   ];
   for (const key of boolKeys) {
-    if (key in patch) clean[key] = Boolean(patch[key]);
+    if (typeof patch[key] === 'boolean') clean[key] = patch[key];
   }
 
   if ('opacity' in patch) clean.opacity = clampInt(patch.opacity, 50, 100, 82);
@@ -177,6 +178,10 @@ function validateSettingsPatch(patch) {
   if ('borderRadius' in patch) clean.borderRadius = clampInt(patch.borderRadius, 8, 36, 24);
   if ('autoCollapseMs' in patch) clean.autoCollapseMs = clampInt(patch.autoCollapseMs, 150, 3000, 420);
   if ('notchOffsetY' in patch) clean.notchOffsetY = clampInt(patch.notchOffsetY, -20, 200, 0);
+  if ([2000, 5000, 10000, 30000].includes(patch.monitorMs)) clean.monitorMs = patch.monitorMs;
+  for (const key of ['aiCloudModel', 'aiLocalModel']) {
+    if (typeof patch[key] === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,95}$/.test(patch[key])) clean[key] = patch[key];
+  }
   if ('aiTimeoutMs' in patch) clean.aiTimeoutMs = clampInt(patch.aiTimeoutMs, 5000, 120000, 30000);
 
   if (typeof patch.accent === 'string' && ALLOWED_ACCENTS.has(patch.accent)) {
@@ -206,7 +211,7 @@ function validateSettingsPatch(patch) {
   }
   if (typeof patch.launcherShortcut === 'string') {
     const sc = patch.launcherShortcut.trim().slice(0, 40);
-    if (/^[A-Za-z0-9+]+$/.test(sc)) clean.launcherShortcut = sc;
+    if (['Alt+Space','CommandOrControl+Shift+K','CommandOrControl+Shift+J'].includes(sc)) clean.launcherShortcut = sc;
   }
   if (typeof patch.displayId === 'number' && Number.isFinite(patch.displayId)) {
     clean.displayId = patch.displayId;
@@ -228,7 +233,7 @@ function validateActivityPayload(payload) {
   if (typeof payload.type === 'string') out.type = payload.type.slice(0, 24);
   if (payload.title !== undefined) out.title = clampString(String(payload.title), 140);
   if (payload.subtitle !== undefined) out.subtitle = clampString(String(payload.subtitle), 180);
-  if (['active', 'paused', 'completed', 'error'].includes(payload.status)) out.status = payload.status;
+  if (['active', 'paused', 'completed', 'error', 'running', 'failed', 'cancelled'].includes(payload.status)) out.status = payload.status;
   if (payload.statusLabel !== undefined) out.statusLabel = clampString(String(payload.statusLabel), 32);
   if (payload.metricText !== undefined) out.metricText = clampString(String(payload.metricText), 32);
   if (payload.detailText !== undefined) out.detailText = clampString(String(payload.detailText), 80);
@@ -280,7 +285,7 @@ function validateLauncherQuery(query) {
 function validateLauncherExecute(payload) {
   if (!payload || typeof payload !== 'object') return null;
   const kind = typeof payload.kind === 'string' ? payload.kind.trim() : '';
-  const allowedKinds = new Set(['toggle', 'action', 'tab', 'shelf-file', 'url', 'app', 'clip']);
+  const allowedKinds = new Set(['toggle', 'action', 'tab', 'shelf-file', 'indexed', 'url', 'app', 'clip']);
   if (!allowedKinds.has(kind)) return null;
   const id = validateSafeId(String(payload.id || ''), 200);
   if (!id) return null;

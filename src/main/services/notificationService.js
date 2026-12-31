@@ -3,7 +3,7 @@
  *
  * Manages WinNotch notification queue, grouping, read/unread state,
  * persistent history, Electron native notifications, DND respect, and
- * prepares the ingestion contract for Phase 3 Windows UserNotificationListener.
+ * explicitly authorized WinRT notification collection.
  * ========================================================================== */
 
 const { TOPICS } = require('../eventBus');
@@ -34,19 +34,48 @@ class NotificationService {
     };
   }
 
-  /**
-   * Explicit Phase 3 integration boundary for Windows system-wide notifications.
-   * Electron's Notification API only dispatches app notifications; reading external
-   * Windows toast notifications requires WinRT UserNotificationListener in Phase 3.
-   */
   getWindowsListenerStatus() {
-    return {
-      supportedPlatform: process.platform === 'win32',
-      phase: 'prepared-for-phase-3',
-      active: false,
-      adapterReady: true,
-      note: 'Ready for Phase 3 WinRT UserNotificationListener ingestion bridge.',
+    return { supportedPlatform: process.platform === 'win32', phase: 'winrt',
+      active: Boolean(this.listenerTimer), note: this.listenerNote || 'Windows collection off' };
+  }
+
+  async listen(enabled) {
+    clearInterval(this.listenerTimer);
+    this.listenerTimer = null;
+    this.seen = new Set();
+    const generation = this.generation = (this.generation || 0) + 1;
+    this.listenerNote = 'Windows collection off';
+    const read = async (request) => {
+      if (this.reading && !request) return;
+      this.reading = true;
+      let response;
+      try {
+        response = await this.windowsSystemService.bridgeService.sendCommand(
+          { cmd: 'notifications', request }, 8500);
+      } catch {
+        this.logger?.warn('notifications', 'Listener unavailable');
+      } finally {
+        this.reading = false;
+      }
+      if (generation !== this.generation) return;
+      const result = response?.result;
+      this.listenerNote = result?.status || 'Notification bridge unavailable';
+      if (result?.status !== 'Allowed') {
+        clearInterval(this.listenerTimer);
+        this.listenerTimer = null;
+      } else {
+        const items = Array.isArray(result.items) ? result.items : [];
+        // First authorized snapshot is a baseline. Never import prior desktop history.
+        if (!request) for (const item of items.slice(-60)) {
+          if (!this.seen.has(item.id)) this.ingestExternalNotification(item);
+        }
+        this.seen = new Set(items.map(item => item.id));
+        if (request) this.listenerTimer = setInterval(() => read(false), 8000);
+      }
+      this.eventBus.publish(TOPICS.NOTIFICATION_UPDATED, this.getSnapshot());
     };
+    if (enabled) await read(true);
+    return this.getSnapshot();
   }
 
   notify(input, opts = {}) {
@@ -99,9 +128,6 @@ class NotificationService {
     return record;
   }
 
-  /**
-   * Ingestion entry point prepared for Phase 3 Windows notification listener.
-   */
   ingestExternalNotification(externalPayload) {
     return this.notify(externalPayload, { source: 'windows-listener', dispatchOsToast: false });
   }

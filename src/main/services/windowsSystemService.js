@@ -35,15 +35,15 @@ class WindowsSystemService {
         windowsLightTheme: !this.nativeTheme.shouldUseDarkColors,
       },
       system: {
-        cpu: 0,
-        ramPct: 0,
+        cpu: null,
+        ramPct: null,
         ramUsedGb: 0,
         ramTotalGb: 0,
         hasBattery: false,
-        batteryPct: 100,
+        batteryPct: null,
         charging: false,
         minutesLeft: -1,
-        online: true,
+        online: null,
         netName: '',
       },
       activeApp: null,
@@ -133,7 +133,7 @@ class WindowsSystemService {
   }
 
   async refreshMetrics() {
-    const res = await this.bridgeService.sendCommand({ cmd: 'system.metrics' });
+    const res = await this.bridgeService.sendCommand({ cmd: 'system.metrics', detail: Boolean(this.bridgeService.monitor) });
     if (res) {
       if (res.system) this.state.system = res.system;
       if (res.brightness) this.state.brightness = res.brightness;
@@ -189,7 +189,8 @@ class WindowsSystemService {
         this.suppressClipboardOnce = false;
         return;
       }
-      if (!text.trim()) return;
+      // A key copied for the credential form must not enter plaintext clip history.
+      if (!text.trim() || /\bsk-[A-Za-z0-9_-]{16,}/.test(text)) return;
 
       const data = this.storeService.getAll();
       const existingIdx = data.clipboard.findIndex((c) => c.text === text);

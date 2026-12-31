@@ -105,15 +105,15 @@ export const useNotchStore = create((set, get) => ({
       windowsLightTheme: false,
     },
     system: {
-      cpu: 0,
-      ramPct: 0,
+      cpu: null,
+      ramPct: null,
       ramUsedGb: 0,
       ramTotalGb: 0,
       hasBattery: false,
-      batteryPct: 100,
+      batteryPct: null,
       charging: false,
       minutesLeft: -1,
-      online: true,
+      online: null,
       netName: '',
     },
     activeApp: null,
@@ -215,7 +215,7 @@ export const useNotchStore = create((set, get) => ({
       const f = activities.find((a) => a.id === featuredId);
       if (f) return f;
     }
-    return activities[0];
+    return activities.find(a => !['error', 'cancelled'].includes(a.status)) || null;
   },
 
   getIslandSnapshot: () => {
@@ -290,7 +290,7 @@ export const useNotchStore = create((set, get) => ({
       transientNotification: null,
       transientOsd: null,
     });
-    window.notch?.setExpanded(true);
+    window.notch?.setExpanded(true, nextPanel === EXPANDED_PANELS.SYSTEM);
     if (happy) get().triggerMascot('happy', 760);
 
     if (nextPanel === EXPANDED_PANELS.SYSTEM || nextPanel === EXPANDED_PANELS.CONTROLS) {
@@ -310,6 +310,7 @@ export const useNotchStore = create((set, get) => ({
 
   setActivePanel: (panelName) => {
     set({ activePanel: panelName });
+    window.notch?.setExpanded(get().surfaceMode === SURFACE_MODES.EXPANDED, panelName === EXPANDED_PANELS.SYSTEM);
     if (panelName === EXPANDED_PANELS.SYSTEM || panelName === EXPANDED_PANELS.CONTROLS) {
       window.notch?.refreshMetrics().then((b) => {
         if (b) set({ bridge: b });
@@ -378,11 +379,11 @@ export const useNotchStore = create((set, get) => ({
     clearTimeout(hoverCloseTimer);
     const { surfaceMode, settings, focusedInput, draggingSlider } = get();
     if (surfaceMode !== SURFACE_MODES.EXPANDED) return;
-    if (settings.pinned || focusedInput || draggingSlider) return;
+    if (get().assistantBusy || settings.pinned || focusedInput || draggingSlider) return;
 
     hoverCloseTimer = setTimeout(() => {
       const cur = get();
-      if (!cur.hovering && !cur.settings.pinned && !cur.focusedInput && !cur.draggingSlider && cur.surfaceMode === SURFACE_MODES.EXPANDED) {
+      if (!cur.assistantBusy && !cur.hovering && !cur.settings.pinned && !cur.focusedInput && !cur.draggingSlider && cur.surfaceMode === SURFACE_MODES.EXPANDED) {
         cur.collapseIsland();
       }
     }, Math.max(150, Number(settings.autoCollapseMs) || 420));
@@ -575,7 +576,7 @@ export const useNotchStore = create((set, get) => ({
     if (saved) {
       set({ settings: saved });
     }
-    if ('launchAtStartup' in patch) {
+    if ('launchAtStartup' in patch || 'launcherShortcut' in patch) {
       const h = await window.notch?.getHealth();
       if (h?.startup) set({ startup: h.startup });
     }

@@ -8,10 +8,14 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('notch', {
+  indexFolders: clear => ipcRenderer.invoke('launcher:folders', clear),
+  listWindows: () => ipcRenderer.invoke('windows:list'),
+  windowAction: payload => ipcRenderer.invoke('windows:act', payload),
+  listenWindows: enabled => ipcRenderer.invoke('notification:listen', enabled),
   // Window & mouse pass-through
   setIgnoreMouse: (ignore) => ipcRenderer.send('notch:ignore-mouse', Boolean(ignore)),
   setFocusable: (focusable) => ipcRenderer.send('notch:set-focusable', Boolean(focusable)),
-  setExpanded: (expanded) => ipcRenderer.send('notch:set-expanded', Boolean(expanded)),
+  setExpanded: (expanded, monitor) => ipcRenderer.send('notch:set-expanded', Boolean(expanded), Boolean(monitor)),
   setMascotTracking: (enabled) => ipcRenderer.send('notch:mascot-tracking', Boolean(enabled)),
   quit: () => ipcRenderer.send('notch:quit'),
   recenter: () => ipcRenderer.send('notch:recenter'),
@@ -82,6 +86,15 @@ contextBridge.exposeInMainWorld('notch', {
   refreshLauncherIndex: () => ipcRenderer.invoke('launcher:refresh-index'),
 
   // AI Service Interface API (never exposes secrets)
+  listen: () => ipcRenderer.invoke('voice:start'),
+  stopVoice: () => ipcRenderer.invoke('voice:stop'),
+  onLevel: cb => subscribe('voice:meter', cb),
+  ask: input => ipcRenderer.invoke('ai:run', input),
+  cancelAi: () => ipcRenderer.invoke('ai:cancel'),
+  aiHistory: () => ipcRenderer.invoke('ai:history'),
+  aiMemory: text => ipcRenderer.invoke('ai:memory', text),
+  clearChat: () => ipcRenderer.invoke('ai:clear'),
+  onDelta: cb => subscribe('ai:delta', cb),
   getAiStatus: () => ipcRenderer.invoke('ai:get-status'),
   setAiSecret: (key, value) => ipcRenderer.invoke('ai:set-secret', { key, value }),
   clearAiSecret: () => ipcRenderer.invoke('ai:clear-secret'),

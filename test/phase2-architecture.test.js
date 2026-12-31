@@ -107,7 +107,7 @@ test('NotificationService tracks read/unread, respects DND, and exposes Phase 3 
     const afterAllRead = service.markAllRead();
     assert.equal(afterAllRead.unreadCount, 0);
 
-    assert.equal(service.getWindowsListenerStatus().phase, 'prepared-for-phase-3');
+    assert.equal(service.getWindowsListenerStatus().phase, 'winrt');
     store.dispose();
     bus.dispose();
   } finally {
