@@ -54,7 +54,8 @@ export function resolveUnderlyingCompactState({
   const showLive = settings?.showLiveActivitiesInPill !== false;
   const showMedia = settings?.showMediaInPill !== false;
 
-  if (showLive && featuredActivity && featuredActivity.type !== 'app') {
+  if (showLive && featuredActivity && featuredActivity.type !== 'app' &&
+      (featuredActivity.type !== 'media' || showMedia)) {
     if (featuredActivity.type === 'media') {
       return ISLAND_STATES.MEDIA;
     }

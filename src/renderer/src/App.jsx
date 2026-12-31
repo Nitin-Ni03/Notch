@@ -7,6 +7,7 @@
  * ========================================================================== */
 
 import React, { useEffect } from 'react';
+import useQuietMotion from './components/useQuietMotion';
 import { MotionConfig } from 'framer-motion';
 import { useNotchStore } from './store/useNotchStore';
 import { EXPANDED_PANELS, SURFACE_MODES } from './engine/islandStateEngine';
@@ -25,11 +26,11 @@ function hexToRgba(hex, alpha) {
 
 export default function App() {
   const initialize = useNotchStore((s) => s.initialize);
+  const quiet = useQuietMotion();
+  const ready = useNotchStore(s => s.initialized);
+  const failed = useNotchStore(s => s.initializationFailed);
   const settings = useNotchStore((s) => s.settings);
   const windowsLightTheme = useNotchStore((s) => Boolean(s.bridge.toggles.windowsLightTheme));
-  const surfaceMode = useNotchStore((s) => s.surfaceMode);
-  const expandIsland = useNotchStore((s) => s.expandIsland);
-  const collapseIsland = useNotchStore((s) => s.collapseIsland);
   const setFocusedInput = useNotchStore((s) => s.setFocusedInput);
   const setDraggingSlider = useNotchStore((s) => s.setDraggingSlider);
   const ingestBridgeState = useNotchStore((s) => s.ingestBridgeState);
@@ -44,7 +45,7 @@ export default function App() {
     document.body.dataset.theme = isLight ? 'light' : 'dark';
     document.body.dataset.accent = settings.accent || 'violet';
 
-    const root = document.documentElement;
+    const root = document.body;
     const op = Math.max(50, Math.min(100, Number(settings.opacity ?? 82)));
     const bl = Math.max(0, Math.min(36, Number(settings.blurIntensity ?? 24)));
     const rad = Math.max(12, Math.min(32, Number(settings.borderRadius ?? 24)));
@@ -111,6 +112,8 @@ export default function App() {
             cur.expandIsland(EXPANDED_PANELS.SETTINGS, true);
           } else if (type === 'settings-updated' && payload) {
             useNotchStore.setState((s) => ({ settings: { ...s.settings, ...payload } }));
+            if (payload.pinned && !cur.settings.pinned) cur.expandIsland(null, false);
+            if (!payload.pinned && cur.settings.pinned) cur.scheduleAutoCollapse();
           }
         }));
       }
@@ -170,13 +173,24 @@ export default function App() {
     disposeTimers,
   ]);
 
-  // Keep unused surfaceMode selector clean or allow keyboard escape handling
-  void surfaceMode;
-  void expandIsland;
-  void collapseIsland;
+  // Never let empty defaults overwrite user data if hydration fails.
+  if (window.notch && !ready) {
+    if (!failed) return null;
+    return (
+      <div className="flex justify-center pt-2">
+        <button className="notch-glass rounded-full px-4 py-2 text-xs"
+          onMouseEnter={() => window.notch.setIgnoreMouse(false)}
+          onMouseLeave={() => window.notch.setIgnoreMouse(true)}
+          onClick={initialize}>
+          Couldn’t load WinNotch. Retry
+        </button>
+      </div>
+    );
+  }
+
 
   return (
-    <MotionConfig reducedMotion={settings.reducedMotion ? 'always' : 'user'}>
+    <MotionConfig reducedMotion={quiet ? 'always' : 'user'}>
       <DynamicIslandShell>
         <ExpandedHub />
       </DynamicIslandShell>

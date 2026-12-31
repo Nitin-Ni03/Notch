@@ -19,6 +19,7 @@ function timeAgo(ts) {
 }
 
 export default function NotificationsPanel() {
+  const dnd = useNotchStore(s => s.bridge.toggles.dnd);
   const notifications = useNotchStore((s) => s.notifications);
   const settings = useNotchStore((s) => s.settings);
   const updateSettings = useNotchStore((s) => s.updateSettings);
@@ -84,6 +85,7 @@ export default function NotificationsPanel() {
 
           <button
             type="button"
+            disabled={dnd || !window.notch}
             onClick={handleTestToast}
             className="px-2.5 py-1 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--accent)] text-[11px] font-semibold hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors"
             title="Collapse notch and preview an incoming Dynamic Island toast"
@@ -122,11 +124,11 @@ export default function NotificationsPanel() {
         <div className="flex items-center gap-2 min-w-0">
           <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
           <span className="text-[var(--text-dim)] truncate">
-            Windows System Notification Listener: <strong className="text-[var(--text)]">Interface Prepared for Phase 3</strong>
+            WinNotch alerts only · {dnd ? 'Do Not Disturb is on' : 'Windows notification access is inactive'}
           </span>
         </div>
         <span className="px-2 py-0.5 rounded-full bg-white/10 text-[9.5px] font-semibold text-[var(--text-muted)] shrink-0">
-          WinRT Ready
+          {settings.notificationHistoryEnabled === false ? 'History off' : `${notifications.unreadCount || 0} unread`}
         </span>
       </div>
 

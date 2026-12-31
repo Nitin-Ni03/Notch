@@ -12,7 +12,7 @@ import {
   SURFACE_MODES,
   resolveIslandState,
   resolveIslandGeometry,
-} from '../engine/islandStateEngine';
+} from '../engine/islandStateEngine.js';
 
 let sharedAudioCtx = null;
 
@@ -245,10 +245,17 @@ export const useNotchStore = create((set, get) => ({
   // Initialization
   initialize: async () => {
     if (!window.notch) return;
-    const initial = await window.notch.getInitialState();
+    let initial;
+    try {
+      initial = await window.notch.getInitialState();
+    } catch {
+      set({ initializationFailed: true });
+      return;
+    }
     if (initial) {
       set((state) => ({
         initialized: true,
+        initializationFailed: false,
         platform: initial.platform || 'win32',
         bridge: initial.bridge || state.bridge,
         live: initial.activities || state.live,
@@ -262,10 +269,11 @@ export const useNotchStore = create((set, get) => ({
         shelf: initial.store?.shelf || [],
         clipboard: initial.store?.clipboard || [],
         settings: { ...state.settings, ...(initial.store?.settings || {}) },
-        // Always start in compact notch on startup/background mode!
-        surfaceMode: initial.launchInBackground ? SURFACE_MODES.COMPACT : SURFACE_MODES.COMPACT,
+        // Login always stays compact. Manual launches honor Start Minimized.
+        surfaceMode: initial.launchInBackground ? SURFACE_MODES.COMPACT : SURFACE_MODES.EXPANDED,
       }));
     }
+    window.notch.setExpanded(get().surfaceMode === SURFACE_MODES.EXPANDED);
     const { settings } = get();
     window.notch.setMascotTracking(Boolean(settings.showMascot && settings.mascotTrackingFreq !== 'off'));
   },
@@ -336,6 +344,7 @@ export const useNotchStore = create((set, get) => ({
     if (transientNotification) {
       // Pause dismissal while user inspects incoming notification
       clearTimeout(transientTimer);
+      return;
     }
 
     if (settings.hoverToExpand && surfaceMode !== SURFACE_MODES.EXPANDED) {
@@ -400,8 +409,9 @@ export const useNotchStore = create((set, get) => ({
   showTransientNotification: (record, durationMs = 4600) => {
     const { surfaceMode, hovering, settings } = get();
     if (surfaceMode === SURFACE_MODES.EXPANDED) return;
+    clearTimeout(hoverOpenTimer);
     set({ transientNotification: record, transientOsd: null });
-    if (settings.notificationSounds && !get().bridge.toggles.dnd) {
+    if (!record.silent && settings.notificationSounds && !get().bridge.toggles.dnd) {
       playNotchTone(settings.notificationSoundPreset || 'chime');
     }
     clearTimeout(transientTimer);
@@ -482,6 +492,7 @@ export const useNotchStore = create((set, get) => ({
 
   // Hardware Control Actions
   setVolume: (val) => {
+    const wasMuted = get().bridge.audio.muted;
     const clamped = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
     set((s) => ({
       lastLocalVolAt: Date.now(),
@@ -490,7 +501,7 @@ export const useNotchStore = create((set, get) => ({
         audio: { ...s.bridge.audio, volume: clamped, muted: clamped > 0 ? false : s.bridge.audio.muted },
       },
     }));
-    if (get().bridge.audio.muted && clamped > 0) {
+    if (wasMuted && clamped > 0) {
       window.notch?.toggleMute(false);
     }
     clearTimeout(volDebounceTimer);
@@ -527,15 +538,21 @@ export const useNotchStore = create((set, get) => ({
       toggleBusy: { ...s.toggleBusy, [name]: true },
       bridge: { ...s.bridge, toggles: { ...s.bridge.toggles, [name]: nextVal } },
     }));
-    const res = await window.notch?.setToggle(name, nextVal);
+    let res;
+    try {
+      res = await window.notch?.setToggle(name, nextVal);
+    } catch {
+      // Restore the last confirmed state if the Windows bridge disconnects.
+      res = null;
+    }
     set((s) => ({
       toggleBusy: { ...s.toggleBusy, [name]: false },
       bridge: {
         ...s.bridge,
-        toggles: res?.toggles ? { ...s.bridge.toggles, ...res.toggles } : s.bridge.toggles,
+        toggles: res?.toggles ? { ...s.bridge.toggles, ...res.toggles } : { ...s.bridge.toggles, [name]: !nextVal },
       },
     }));
-    if (res && !res.ok) {
+    if (!res?.ok) {
       get().triggerMascot('error', 900);
     } else if (name === 'dnd' && !nextVal) {
       get().triggerMascot('happy', 650);

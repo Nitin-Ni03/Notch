@@ -1,5 +1,7 @@
 # WinNotch 2.0 — Futuristic Dynamic Island & Windows Productivity Companion
 
+[Phase 1 and 2 change log, architecture and release checks](PHASES-1-2.md)
+
 WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular Electron architecture, a state-driven Framer Motion Dynamic Island engine, Zustand shared state, Tailwind glassmorphism HUD design, minimal cursor-tracking mascot eyes, native Windows controls via PowerShell, and Windows login startup support.
 
 ---
@@ -34,7 +36,7 @@ WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular E
 
 ```powershell
 # Install dependencies
-npm install
+npm ci
 
 # Run automated unit tests
 npm test

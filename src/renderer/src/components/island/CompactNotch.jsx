@@ -1,3 +1,4 @@
+import Waveform from '../Waveform';
 /* ============================================================================
  * Win-Notch 2.0 — Compact Dynamic Island Pill
  *
@@ -5,6 +6,7 @@
  * waveform, and priority Live Activity progress with Shift+Scroll / +N cycling.
  * ========================================================================== */
 
+import useQuietMotion from '../useQuietMotion';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -43,6 +45,7 @@ function ActivityIcon({ type }) {
 }
 
 export default function CompactNotch({ islandState, underlyingState, featuredActivity }) {
+  const quiet = useQuietMotion();
   const settings = useNotchStore((s) => s.settings);
   const bridge = useNotchStore((s) => s.bridge);
   const live = useNotchStore((s) => s.live);
@@ -114,6 +117,15 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label="Expand WinNotch"
+      onKeyDown={e => {
+        if (e.target === e.currentTarget && ['Enter', ' '].includes(e.key)) {
+          e.preventDefault();
+          handlePillClick();
+        }
+      }}
       onClick={handlePillClick}
       onWheel={handleWheel}
       className="relative w-full h-full grid grid-cols-[1fr_auto_1fr] items-center px-3.5 gap-2 cursor-pointer"
@@ -142,25 +154,7 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
                 <Music2 className="w-3 h-3" />
               </span>
             )}
-            <div className="flex items-end gap-[2px] h-2.5 shrink-0" aria-hidden="true">
-              {[0, 1, 2, 3].map((idx) => (
-                <motion.span
-                  key={idx}
-                  className="w-[2px] rounded-full bg-[var(--accent)]"
-                  animate={
-                    media.isPlaying && settings.waveformAnimation !== false && !settings.reducedMotion
-                      ? { height: ['3px', '10px', '4px', '9px', '3px'] }
-                      : { height: '3px', opacity: 0.5 }
-                  }
-                  transition={{
-                    repeat: Infinity,
-                    duration: 0.9,
-                    delay: idx * 0.16,
-                    ease: 'easeInOut',
-                  }}
-                />
-              ))}
-            </div>
+            <Waveform compact />
             <span className="text-[11px] font-medium text-[var(--text-dim)] truncate">
               {media.title || featuredActivity?.title || 'Now Playing'}
             </span>
@@ -247,8 +241,8 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
           {featuredActivity.indeterminate ? (
             <motion.div
               className="h-full w-1/3 rounded-full bg-[var(--accent)]"
-              animate={{ x: ['-100%', '300%'] }}
-              transition={{ repeat: Infinity, duration: 1.35, ease: 'easeInOut' }}
+              animate={quiet ? { x: 0 } : { x: ['-100%', '300%'] }}
+              transition={{ repeat: quiet ? 0 : Infinity, duration: 1.35, ease: 'easeInOut' }}
             />
           ) : (
             <div

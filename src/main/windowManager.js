@@ -21,13 +21,14 @@ const TRACKING_INTERVALS = {
 };
 
 class WindowManager {
-  constructor({ BrowserWindow, screen, nativeTheme, storeService, eventBus, logger, preloadPath, distHtmlPath }) {
+  constructor({ BrowserWindow, screen, nativeTheme, storeService, eventBus, logger, preloadPath, distHtmlPath, isPackaged = true }) {
     this.BrowserWindow = BrowserWindow;
     this.screen = screen;
     this.nativeTheme = nativeTheme;
     this.storeService = storeService;
     this.eventBus = eventBus;
     this.logger = logger;
+    this.isPackaged = isPackaged;
     this.preloadPath = preloadPath;
     this.distHtmlPath = distHtmlPath;
 
@@ -83,7 +84,15 @@ class WindowManager {
     this.mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     this.mainWindow.setIgnoreMouseEvents(true, { forward: true });
 
-    const devServerUrl = process.env.VITE_DEV_SERVER_URL;
+    const contents = this.mainWindow.webContents;
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    contents.on('will-navigate', (event) => event.preventDefault());
+    contents.on('will-redirect', (event) => event.preventDefault());
+
+    const devServerUrl = !this.isPackaged && process.env.VITE_DEV_SERVER_URL;
+    if (devServerUrl && !/^http:\/\/(localhost|127\.0\.0\.1):5173\/?$/.test(devServerUrl)) {
+      throw new Error('Use the local WinNotch Vite server on port 5173');
+    }
     if (devServerUrl) {
       this.mainWindow.loadURL(devServerUrl);
     } else if (fs.existsSync(this.distHtmlPath)) {
@@ -210,7 +219,7 @@ class WindowManager {
     const settings = this.storeService.getSettings();
     const freqKey = settings.mascotTrackingFreq || 'balanced';
     const intervalMs = TRACKING_INTERVALS[freqKey] ?? 85;
-    if (!intervalMs || !settings.showMascot) return;
+    if (!intervalMs || !settings.showMascot || settings.reducedMotion || settings.animSpeed === 'off') return;
 
     this.cursorTimer = setInterval(() => {
       const curSettings = this.storeService.getSettings();

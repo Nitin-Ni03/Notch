@@ -38,7 +38,7 @@ export default function TransientToast() {
           dismissTransientNotification();
           expandIsland(EXPANDED_PANELS.NOTIFICATIONS, true);
         }}
-        className="w-full h-full flex items-center gap-3 px-4 cursor-pointer"
+        aria-live="polite" className="w-full h-full flex items-center gap-3 px-4 cursor-pointer"
       >
         <div
           className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
@@ -104,7 +104,7 @@ export default function TransientToast() {
         exit={{ opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.16 }}
         onClick={() => expandIsland(o.kind === 'media' ? EXPANDED_PANELS.MEDIA : EXPANDED_PANELS.CONTROLS, true)}
-        className="w-full h-full flex items-center gap-3 px-4 cursor-pointer"
+        aria-live="polite" className="w-full h-full flex items-center gap-3 px-4 cursor-pointer"
       >
         <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
           <Icon className="w-4 h-4" />

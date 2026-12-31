@@ -63,6 +63,7 @@ class NotificationService {
       priority: ['low', 'normal', 'high', 'critical'].includes(input.priority) ? input.priority : 'normal',
       important: Boolean(input.important || input.priority === 'high' || input.priority === 'critical'),
       source: opts.source || 'internal',
+      silent: Boolean(input.silent),
       read: false,
       createdAt: Date.now(),
     };

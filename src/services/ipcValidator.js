@@ -49,6 +49,8 @@ function validateFilePath(filePath) {
   if (typeof filePath !== 'string') return null;
   const trimmed = filePath.trim();
   if (!trimmed || trimmed.length > 1024 || trimmed.includes('\0')) return null;
+  // Shelf records use Windows paths even when inspected on another host.
+  if (/^[A-Za-z]:[\\/]/.test(trimmed)) return path.win32.normalize(trimmed);
   if (!path.isAbsolute(trimmed)) return null;
   return path.normalize(trimmed);
 }

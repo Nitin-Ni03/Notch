@@ -50,26 +50,16 @@ class AppLifecycle {
     return true;
   }
 
+  loginItem() {
+    const args = ['--autostart', '--background'];
+    if (!this.app.isPackaged) args.unshift(path.resolve(__dirname, '..', '..'));
+    return { path: process.execPath, args };
+  }
+
   applyStartupSetting(enabled) {
     const enable = Boolean(enabled);
     try {
-      const isPackaged = Boolean(this.app.isPackaged);
-      if (isPackaged) {
-        this.app.setLoginItemSettings({
-          openAtLogin: enable,
-          path: process.execPath,
-          args: ['--autostart', '--background'],
-        });
-      } else {
-        // In development mode, avoid relying on VS Code or terminal wrappers:
-        // point directly to electron.exe with app path + background args.
-        const appRoot = path.resolve(__dirname, '..', '..');
-        this.app.setLoginItemSettings({
-          openAtLogin: enable,
-          path: process.execPath,
-          args: [appRoot, '--autostart', '--background'],
-        });
-      }
+      this.app.setLoginItemSettings({ ...this.loginItem(), openAtLogin: enable });
       this.logger.info('startup', `Windows login startup ${enable ? 'enabled' : 'disabled'} (packaged=${this.app.isPackaged})`);
       return true;
     } catch (err) {
@@ -81,12 +71,7 @@ class AppLifecycle {
   getStartupStatus() {
     let loginSettings = { openAtLogin: false };
     try {
-      loginSettings = this.app.getLoginItemSettings({
-        path: process.execPath,
-        args: this.app.isPackaged
-          ? ['--autostart', '--background']
-          : [path.resolve(__dirname, '..', '..'), '--autostart', '--background'],
-      });
+      loginSettings = this.app.getLoginItemSettings(this.loginItem());
     } catch {}
 
     const settings = this.storeService.getSettings();

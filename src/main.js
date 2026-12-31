@@ -147,6 +147,7 @@ const windowManager = new WindowManager({
   storeService,
   eventBus,
   logger,
+  isPackaged: app.isPackaged,
   preloadPath: path.join(__dirname, 'preload.js'),
   distHtmlPath: path.join(__dirname, '..', 'dist-renderer', 'index.html'),
 });
@@ -177,8 +178,13 @@ app.whenReady().then(() => {
   });
 
   // Sync Windows startup login item with persisted preference cleanly
-  lifecycle.applyStartupSetting(Boolean(storeService.getSettings().launchAtStartup));
+  if (process.platform === 'win32' && app.isPackaged) {
+    const desired = Boolean(storeService.getSettings().launchAtStartup);
+    if (lifecycle.getStartupStatus().openAtLogin !== desired) lifecycle.applyStartupSetting(desired);
+  }
 
+  // Update the media snapshot before the IPC poll subscriber reads it.
+  mediaService.start();
   const unregIpc = registerIpcHandlers({
     ipcMain,
     dialog,
@@ -200,7 +206,6 @@ app.whenReady().then(() => {
   });
 
   windowsSystemService.start();
-  mediaService.start();
   activityService.start();
   windowManager.createWindow();
   trayManager.start();
@@ -219,6 +224,9 @@ app.whenReady().then(() => {
   lifecycle.addDisposer(() => windowsSystemService.dispose());
   lifecycle.addDisposer(() => bridgeService.dispose());
   lifecycle.addDisposer(() => storeService.dispose());
+}).catch((error) => {
+  logger.error('app', 'Unable to initialize WinNotch', error);
+  lifecycle.quit();
 });
 
 app.on('before-quit', () => {
