@@ -2,7 +2,8 @@
  * Win-Notch 2.0 — System Monitor & Safe Windows Utilities Panel
  * ========================================================================== */
 
-import React from 'react';
+import React, { useState } from 'react';
+import WindowTools from './WindowTools';
 import {
   Activity,
   Calculator,
@@ -47,6 +48,11 @@ function RingGauge({ value, label, sublabel, color }) {
 }
 
 export default function SystemPanel() {
+  const [windows, setWindows] = useState(false);
+  const settings = useNotchStore(s => s.settings);
+  const update = useNotchStore(s => s.updateSettings);
+  const measure = (v, unit) => Number.isFinite(v) ? v + unit : '—';
+  const speed = v => v == null ? '—' : v >= 1048576 ? (v / 1048576).toFixed(1) + ' MiB/s' : Math.round(v / 1024) + ' KiB/s';
   const sys = useNotchStore((s) => s.bridge.system);
   const setActivePanel = useNotchStore((s) => s.setActivePanel);
 
@@ -65,7 +71,7 @@ export default function SystemPanel() {
         ? '#fbbf24'
         : '#34d399';
 
-  let batSub = 'Plugged in';
+  let batSub = 'No battery data';
   if (sys.hasBattery) {
     if (sys.charging) batSub = 'Charging';
     else if (sys.minutesLeft > 0) {
@@ -88,17 +94,33 @@ export default function SystemPanel() {
 
   return (
     <div className="h-full flex flex-col justify-between gap-2.5">
+      <div className="flex gap-2 items-center text-[11px]">
+        <button className="nt-btn" aria-pressed={!windows} onClick={() => setWindows(false)}>Monitor</button>
+        <button className="nt-btn" aria-pressed={windows} onClick={() => setWindows(true)}>Windows</button>
+        <span className="flex-1" />
+        <label><input type="checkbox" checked={!!settings.watchJobs} onChange={e => update({ watchJobs: e.target.checked })} /> Watch jobs</label>
+        <label><input type="checkbox" checked={!!settings.networkActivity} onChange={e => update({ networkActivity: e.target.checked })} /> Network activity</label>
+        <select aria-label="Monitor interval" className="nt-input" value={settings.monitorMs || 5000} onChange={e => update({monitorMs:Number(e.target.value)})}>
+          {[2,5,10,30].map(n => <option value={n*1000} key={n}>{n}s</option>)}
+        </select>
+      </div>
+      {windows ? <WindowTools /> : <>
+      <div className="grid grid-cols-3 gap-2.5 text-[11px]">
+        <div className="nt-card">GPU · {measure(sys.gpu,'%')} / {measure(sys.gpuTemp,'°C')}</div>
+        <div className="nt-card">Drive · {measure(sys.diskPct,'%')} used · {measure(sys.freeGb,' GB')} free</div>
+        <div className="nt-card">↓ {speed(sys.rx)}　↑ {speed(sys.tx)}</div>
+      </div>
       <div className="grid grid-cols-3 gap-2.5">
-        <RingGauge value={sys.cpu} label={`${sys.cpu}%`} sublabel="CPU Load" color={cpuColor} />
+        <RingGauge value={sys.cpu} label={measure(sys.cpu,'%')} sublabel="CPU Load" color={cpuColor} />
         <RingGauge
           value={sys.ramPct}
-          label={`${sys.ramPct}%`}
+          label={measure(sys.ramPct,'%')}
           sublabel={sys.ramTotalGb ? `${sys.ramUsedGb}/${sys.ramTotalGb} GB` : 'RAM'}
           color={ramColor}
         />
         <RingGauge
-          value={sys.hasBattery ? sys.batteryPct : 100}
-          label={sys.hasBattery ? `${sys.batteryPct}%` : 'AC'}
+          value={sys.hasBattery ? sys.batteryPct : 0}
+          label={sys.hasBattery ? `${sys.batteryPct}%` : '—'}
           sublabel={batSub}
           color={batColor}
         />
@@ -112,7 +134,7 @@ export default function SystemPanel() {
             sys.online ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
           }`}
         >
-          {sys.online ? (sys.netName ? `${sys.netName} Connected` : 'Online') : 'Offline'}
+          {sys.online == null ? 'Network unavailable' : sys.online ? (sys.netName ? `${sys.netName} Connected` : 'Online') : 'Offline'}
         </span>
       </div>
 
@@ -132,6 +154,7 @@ export default function SystemPanel() {
           );
         })}
       </div>
+      </>}
     </div>
   );
 }

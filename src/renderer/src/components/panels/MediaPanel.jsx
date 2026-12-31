@@ -62,7 +62,11 @@ export default function MediaPanel() {
               {media.hasSession ? media.appName || 'Windows Media' : 'No Active Session'}
             </span>
 
-            {/* Animated Audio Waveform */}
+            {!!media.sources?.length && <select className="nt-input max-w-[175px]" aria-label="Playback source"
+              value={media.selected || ''} onChange={e => mediaAction('select', e.target.value)}>
+              <option value="">Follow Windows</option>
+              {media.sources.map(id => <option key={id} value={id}>{id}</option>)}
+            </select>}
             <Waveform />
           </div>
 

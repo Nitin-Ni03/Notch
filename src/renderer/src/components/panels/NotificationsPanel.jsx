@@ -26,10 +26,13 @@ export default function NotificationsPanel() {
   const setNotificationsSnapshot = useNotchStore((s) => s.setNotificationsSnapshot);
   const collapseIsland = useNotchStore((s) => s.collapseIsland);
 
+  const [busy, setBusy] = useState(false);
+  const [group, setGroup] = useState('');
   const [filter, setFilter] = useState('all');
 
   const items = notifications.items || [];
   const filtered = items.filter((n) => {
+    if (group && n.groupKey !== group) return false;
     if (filter === 'unread') return !n.read;
     if (filter === 'important') return n.important;
     return true;
@@ -124,12 +127,18 @@ export default function NotificationsPanel() {
         <div className="flex items-center gap-2 min-w-0">
           <Radio className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
           <span className="text-[var(--text-dim)] truncate">
-            WinNotch alerts only · {dnd ? 'Do Not Disturb is on' : 'Windows notification access is inactive'}
+            {dnd ? 'Do Not Disturb' : notifications.windowsListener?.note || 'Windows collection off'}
           </span>
         </div>
-        <span className="px-2 py-0.5 rounded-full bg-white/10 text-[9.5px] font-semibold text-[var(--text-muted)] shrink-0">
-          {settings.notificationHistoryEnabled === false ? 'History off' : `${notifications.unreadCount || 0} unread`}
-        </span>
+        <select className="nt-input max-w-[145px]" aria-label="Notification group" value={group} onChange={e => setGroup(e.target.value)}>
+          <option value="">All apps ({items.length})</option>
+          {[...new Set(items.map(n => n.groupKey))].map(key => <option value={key} key={key}>{items.find(n => n.groupKey === key).appName} ({items.filter(n => n.groupKey === key).length})</option>)}
+        </select>
+        <button disabled={busy || !window.notch} className="nt-btn shrink-0" onClick={async () => {
+          setBusy(true);
+          try { setNotificationsSnapshot(await window.notch.listenWindows(!notifications.windowsListener?.active)); }
+          finally { setBusy(false); }
+        }}>{busy ? 'Requesting…' : notifications.windowsListener?.active ? 'Stop collection' : 'Allow Windows alerts'}</button>
       </div>
 
       {/* Notification Cards */}

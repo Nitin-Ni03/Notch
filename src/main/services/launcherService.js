@@ -16,7 +16,7 @@ const BUILTIN_ITEMS = [
   { id: 'tab:media', kind: 'tab', title: 'Now Playing Media', subtitle: 'Playback controls, artwork & waveform', category: 'Island' },
   { id: 'tab:live', kind: 'tab', title: 'Live Activities', subtitle: 'Active downloads, transfers & timer', category: 'Island' },
   { id: 'tab:notifications', kind: 'tab', title: 'Notification Center', subtitle: 'Alerts, history & DND status', category: 'Island' },
-  { id: 'tab:ai', kind: 'tab', title: 'AI Assistant', subtitle: 'Prepared provider interface & tools', category: 'Island' },
+  { id: 'tab:ai', kind: 'tab', title: 'AI Assistant', subtitle: 'Local or cloud chat and approved tools', category: 'Island' },
   { id: 'tab:tasks', kind: 'tab', title: 'Tasks', subtitle: 'Manage quick to-do items', category: 'Tools' },
   { id: 'tab:timer', kind: 'tab', title: 'Focus Timer', subtitle: 'Pomodoro & stopwatch', category: 'Tools' },
   { id: 'tab:shelf', kind: 'tab', title: 'File Shelf', subtitle: 'Pinned drag-and-drop files', category: 'Tools' },
@@ -47,10 +47,37 @@ class LauncherService {
     this.eventBus = eventBus;
     this.logger = logger;
 
+    this.files = new Map();
+    this.roots = [];
     this.appsIndex = [];
     this.appsById = new Map();
     this.indexing = false;
     this.lastIndexedAt = 0;
+  }
+
+  async indexFolders(roots) {
+    const generation = this.generation = (this.generation || 0) + 1;
+    const files = new Map();
+    const queue = [...roots];
+    for (let i = 0; i < queue.length && i < 500 && files.size < 5000; i++) {
+      const folder = queue[i];
+      const entries = await fs.promises.readdir(folder, { withFileTypes: true }).catch(() => []);
+      if (generation !== this.generation) return 0;
+      for (const entry of entries) {
+        if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+        const filePath = path.join(folder, entry.name);
+        if (entry.isDirectory()) {
+          if (queue.length < 500) queue.push(filePath);
+        } else if (entry.isFile() && /\.(txt|md|csv|pdf|docx?|xlsx?|pptx?|png|jpe?g|webp|mp[34]|wav|json|zip)$/i.test(entry.name)) {
+          const id = 'indexed:' + require('node:crypto').randomUUID();
+          files.set(id, { id, kind: 'indexed', title: entry.name, subtitle: folder, filePath, category: 'Files' });
+          if (files.size === 5000) break;
+        }
+      }
+    }
+    this.roots = roots;
+    this.files = files;
+    return files.size;
   }
 
   async refreshAppIndex() {
@@ -86,7 +113,7 @@ class LauncherService {
             const norm = title.toLowerCase();
             if (seenNames.has(norm)) continue;
             seenNames.add(norm);
-            const id = `app:${Buffer.from(full).toString('base64url').slice(0, 48)}`;
+            const id = `app:${require('node:crypto').createHash('sha256').update(full).digest('hex')}`;
             discovered.push({
               id,
               kind: 'app',
@@ -145,7 +172,7 @@ class LauncherService {
       value: c.text,
     }));
 
-    const candidates = [...BUILTIN_ITEMS, ...this.appsIndex, ...shelfItems, ...clipItems];
+    const candidates = [...BUILTIN_ITEMS, ...this.appsIndex, ...this.files.values(), ...shelfItems, ...clipItems];
 
     const urlMatch = rawQuery.trim().match(/^https?:\/\/\S+$/i);
     const urlItems = urlMatch ? [{
@@ -159,7 +186,7 @@ class LauncherService {
 
     if (!q) {
       const recentIds = new Set((data.launcher?.recentApps || []).map((r) => r.id));
-      const recents = candidates.filter((c) => recentIds.has(c.id)).slice(0, 4);
+      const recents = [...recentIds].map(id => this.appsById.get(id)).filter(Boolean).slice(0, 4);
       const defaults = BUILTIN_ITEMS.slice(0, 8);
       const merged = [...recents];
       for (const item of defaults) {
@@ -192,7 +219,14 @@ class LauncherService {
     if (!payload || typeof payload !== 'object') return { ok: false, error: 'Invalid launcher item' };
     const { kind, id, value } = payload;
 
-    this._recordRecent({ id, kind, title: value || id });
+    if (kind === 'indexed') {
+      const entry = this.files.get(id);
+      if (!entry) return { ok: false, error: 'Choose this folder again' };
+      const real = await fs.promises.realpath(entry.filePath).catch(() => null);
+      if (!real || real !== entry.filePath) return { ok: false, error: 'File moved or unavailable' };
+      const error = await this.shellApi.openPath(real);
+      return { ok: !error, error };
+    }
 
     if (kind === 'tab') {
       const tab = id.replace(/^tab:/, '');
@@ -235,7 +269,8 @@ class LauncherService {
         return { ok: false, error: 'Indexed application shortcut not found' };
       }
       const err = await this.shellApi.openPath(app.filePath);
-      return { ok: !err, action: 'app' };
+      if (!err) this._recordRecent(app);
+      return { ok: !err, action: 'app', error: err };
     }
 
     if (kind === 'url' && typeof value === 'string') {

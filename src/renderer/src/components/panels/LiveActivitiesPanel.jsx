@@ -7,7 +7,7 @@
  * ========================================================================== */
 
 import useQuietMotion from '../useQuietMotion';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Activity,
@@ -34,8 +34,10 @@ function TypeIcon({ type }) {
       return <Music2 className={cls} />;
     case 'download':
       return <Download className={cls} />;
+    case 'upload':
     case 'file-op':
       return <FileUp className={cls} />;
+    case 'focus':
     case 'timer':
       return <Timer className={cls} />;
     case 'battery':
@@ -46,6 +48,8 @@ function TypeIcon({ type }) {
       return <Activity className={cls} />;
   }
 }
+
+const countdowns = new Map();
 
 export default function LiveActivitiesPanel() {
   const quiet = useQuietMotion();
@@ -60,19 +64,12 @@ export default function LiveActivitiesPanel() {
   const [creatorOpen, setCreatorOpen] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskSecs, setTaskSecs] = useState(30);
-  const intervalsRef = useRef(new Map());
-
-  useEffect(() => {
-    return () => {
-      for (const iv of intervalsRef.current.values()) clearInterval(iv);
-      intervalsRef.current.clear();
-    };
-  }, []);
+  const intervalsRef = useRef(countdowns);
 
   const all = live.activities || [];
   const filtered = all.filter((a) => {
     if (filter === 'active') return a.status === 'active' || a.status === 'paused';
-    if (filter === 'completed') return a.status === 'completed' || a.status === 'error';
+    if (filter === 'completed') return a.status === 'completed' || ['error','cancelled'].includes(a.status);
     return true;
   });
 
@@ -88,7 +85,7 @@ export default function LiveActivitiesPanel() {
       id: taskId,
       type: 'task',
       title,
-      subtitle: 'Running in background',
+      subtitle: 'Countdown',
       status: 'active',
       statusLabel: 'Running',
       progress: 0,
@@ -98,9 +95,9 @@ export default function LiveActivitiesPanel() {
       source: 'user',
     });
 
-    let elapsed = 0;
+    const started = Date.now();
     const iv = setInterval(() => {
-      elapsed += 1;
+      const elapsed = Math.floor((Date.now() - started) / 1000);
       const pct = Math.min(100, (elapsed / totalSec) * 100);
       const rem = Math.max(0, totalSec - elapsed);
       if (elapsed >= totalSec) {
@@ -179,7 +176,7 @@ export default function LiveActivitiesPanel() {
               type="text"
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Background task name (e.g. Build export)..."
+              placeholder="Countdown name…"
               maxLength={80}
               className="flex-1 px-2.5 py-1.5 rounded-xl bg-black/25 border border-[var(--border)] text-[12px] text-[var(--text)] outline-none focus:border-[var(--accent)]"
             />
@@ -301,7 +298,7 @@ export default function LiveActivitiesPanel() {
                       </>
                     )}
 
-                    {act.type === 'timer' && (
+                    {['timer','focus'].includes(act.type) && (
                       <>
                         <button
                           type="button"

@@ -31,8 +31,10 @@ function ActivityIcon({ type }) {
   switch (type) {
     case 'download':
       return <Download className={cls} />;
+    case 'upload':
     case 'file-op':
       return <FileUp className={cls} />;
+    case 'focus':
     case 'timer':
       return <TimerIcon className={cls} />;
     case 'battery':
@@ -71,7 +73,7 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
 
   const showLive = underlyingState === ISLAND_STATES.LIVE_ACTIVITY && featuredActivity;
   const showMedia = underlyingState === ISLAND_STATES.MEDIA;
-  const activeCycleCount = (live.activities || []).filter((a) => a.status !== 'completed' && a.type !== 'app').length;
+  const activeCycleCount = (live.activities || []).filter((a) => !['completed','error','cancelled'].includes(a.status) && a.type !== 'app').length;
 
   const media = bridge.media;
   const audio = bridge.audio;
@@ -86,6 +88,7 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
       return;
     }
     e.preventDefault();
+    if (!audio.available) return;
     const delta = e.deltaY < 0 ? 4 : -4;
     const next = Math.max(0, Math.min(100, (audio.volume || 0) + delta));
     setVolume(next);
@@ -168,7 +171,7 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
                   : 'bg-[var(--accent)]/80'
               }`}
             />
-            {sys.online ? (
+            {sys.online == null ? null : sys.online ? (
               <Wifi className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
             ) : (
               <WifiOff className="w-3 h-3 text-rose-400 shrink-0" />

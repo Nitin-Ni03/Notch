@@ -29,6 +29,7 @@ function KindIcon({ kind }) {
       return <Sliders className={cls} />;
     case 'action':
       return <Zap className={cls} />;
+    case 'indexed':
     case 'shelf-file':
       return <File className={cls} />;
     case 'clip':
@@ -48,6 +49,8 @@ export default function QuickLauncherPanel() {
   const [results, setResults] = useState([]);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [status, setStatus] = useState('');
+  const [thinking, setThinking] = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => {
@@ -82,11 +85,34 @@ export default function QuickLauncherPanel() {
         collapseIsland();
       }
     } else {
+      setStatus(res?.error || 'Unable to open item');
       triggerMascot('error', 800);
     }
   };
 
+  async function naturalSearch() {
+    setThinking(true);
+    setStatus('Interpreting your search…');
+    try {
+      const res = await window.notch.ask({ mode: 'search', prompt: query });
+      if (res.ok) setQuery(res.query);
+      setStatus(res.ok ? 'Review results before opening' : res.error);
+    } finally { setThinking(false); }
+  }
+
+  async function folders(clear) {
+    const count = await window.notch.indexFolders(clear);
+    setStatus(count + ' documents indexed for this session');
+    setResults(await window.notch.searchLauncher(query));
+    setSelectedIdx(0);
+  }
+
   const handleKeyDown = (e) => {
+    if (e.target !== inputRef.current || thinking) return;
+    if (e.ctrlKey && e.key === 'Enter' && query.trim() && window.notch) {
+      e.preventDefault();
+      return naturalSearch();
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIdx((i) => (results.length ? (i + 1) % results.length : 0));
@@ -130,6 +156,12 @@ export default function QuickLauncherPanel() {
         </button>
       </div>
 
+      <div className="flex gap-2 items-center text-[11px]">
+        <button className="nt-btn" disabled={!window.notch} onClick={() => folders(false)}>Select folders</button>
+        <button className="nt-btn" disabled={!window.notch} onClick={() => folders(true)}>Forget</button>
+        <button className="nt-btn" disabled={!window.notch || !query.trim()} onClick={thinking ? () => window.notch.cancelAi() : naturalSearch}>{thinking ? 'Cancel' : 'AI search'}</button>
+        <span className="truncate" role="status">{status || 'Ctrl + Enter to interpret a request'}</span>
+      </div>
       {/* Results List */}
       <div className="flex-1 min-h-0 overflow-y-auto hud-scroll flex flex-col gap-1 pr-1">
         {results.length === 0 ? (

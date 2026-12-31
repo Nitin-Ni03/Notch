@@ -98,7 +98,36 @@ class ActivityService {
     }
   }
 
+  _syncJobs(system) {
+    const settings = this.storeService.getSettings();
+    const current = new Set();
+    if (settings.watchJobs) {
+      for (const job of system.jobs || []) {
+        const id = 'job:' + job.id;
+        current.add(id);
+        const type = job.type || 'build';
+        const status = job.state === 'Suspended' ? 'paused' : job.state === 'Error' ? 'error' : 'active';
+        this.manager.upsert({ id, type, title: job.name, status,
+          subtitle: job.state ? 'Windows BITS' : type === 'install' ? 'MSI transaction in progress' : 'Process detected · outcome unknown',
+          statusLabel: job.state || 'Running', progress: job.progress ?? null,
+          indeterminate: job.progress == null, priority: 68, dismissSignature: id });
+      }
+    }
+    for (const id of this.jobs || []) if (!current.has(id)) this.manager.remove(id);
+    this.jobs = current;
+    if (settings.networkActivity && Math.max(system.tx, system.rx) >= 1048576) {
+      this.manager.upsert({ id: 'sys:net', type: 'network', title: system.netName,
+        subtitle: 'Network traffic', metricText: '↓ ' + ActivityManager.formatSpeed(system.rx) +
+          ' ↑ ' + ActivityManager.formatSpeed(system.tx), priority: 35, dismissSignature: 'traffic' });
+    } else this.manager.remove('sys:net');
+    if (system.freeGb != null && system.freeGb < 5) {
+      this.manager.upsert({ id: 'sys:disk', type: 'alert', title: 'Low storage',
+        subtitle: system.freeGb + ' GB available', priority: 90, dismissSignature: 'low' });
+    } else this.manager.remove('sys:disk');
+  }
+
   _syncFromBridge(res) {
+    if (res.system) this._syncJobs(res.system);
     if (res.system && res.system.hasBattery) {
       const s = res.system;
       const now = Date.now();
@@ -113,17 +142,17 @@ class ActivityService {
       if (s.charging || isLow || now < this.chargingBurstUntil) {
         const remTxt = (!s.charging && s.minutesLeft > 0)
           ? `${Math.floor(s.minutesLeft / 60)}h ${s.minutesLeft % 60}m left`
-          : (s.charging ? (s.batteryPct >= 100 ? 'Fully charged' : 'Plugged in') : 'Connect charger soon');
+          : (s.charging ? (s.batteryPct >= 100 ? 'Fully charged' : 'Plugged in') : isLow ? 'Connect charger soon' : 'Charging stopped');
 
         this.manager.upsert({
           id: 'sys:battery',
           type: 'battery',
           title: s.charging
             ? (s.batteryPct >= 100 ? 'Battery Fully Charged' : 'Charging Battery')
-            : 'Low Battery Warning',
+            : isLow ? 'Low Battery Warning' : 'Battery power',
           subtitle: remTxt,
           status: 'active',
-          statusLabel: s.charging ? 'Charging' : 'Low',
+          statusLabel: s.charging ? 'Charging' : isLow ? 'Low' : 'Battery',
           metricText: s.charging ? `⚡ ${s.batteryPct}%` : `${s.batteryPct}%`,
           detailText: `${s.batteryPct}%`,
           progress: s.batteryPct,
@@ -140,6 +169,7 @@ class ActivityService {
       }
     }
 
+    if (res.system && !res.system.hasBattery) this.manager.remove('sys:battery');
     const settings = this.storeService.getSettings();
     if (settings.trackActiveAppActivity && res.activeApp && res.activeApp.appLabel) {
       const appInfo = res.activeApp;
@@ -183,7 +213,7 @@ class ActivityService {
       : ((elapsedSec % 60) / 60) * 100;
     this.manager.upsert({
       id: 'sys:timer',
-      type: 'timer',
+      type: isCountdown ? 'focus' : 'timer',
       title: isCountdown ? 'Focus Timer' : 'Stopwatch',
       subtitle: t.running ? (isCountdown ? 'Deep work session active' : 'Counting elapsed time') : 'Paused',
       status: t.running ? 'active' : 'paused',

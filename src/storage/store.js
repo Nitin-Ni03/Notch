@@ -74,7 +74,9 @@ function createDefaultStore(shouldUseDarkColors = true) {
       launcherShortcut: 'Alt+Space',
       notificationSounds: true,
       notificationSoundPreset: 'chime',
-      aiProvider: 'local', // 'local' | 'cloud'
+      monitorMs: 5000, networkActivity: false, watchJobs: false,
+      aiVoice: false, aiSpeech: false, aiTools: false, aiHistory: false,
+      aiProvider: 'local',
       aiCloudBaseUrl: 'https://api.openai.com/v1',
       aiCloudModel: 'gpt-4o-mini',
       aiLocalBaseUrl: 'http://127.0.0.1:11434',
@@ -118,6 +120,8 @@ class StoreService {
       notes: typeof parsed.notes === 'string' ? parsed.notes : defaults.notes,
       shelf: Array.isArray(parsed.shelf) ? parsed.shelf : [],
       clipboard: Array.isArray(parsed.clipboard) ? parsed.clipboard : [],
+      aiHistory: Array.isArray(parsed.aiHistory) ? parsed.aiHistory.slice(-40) : [],
+      aiMemory: typeof parsed.aiMemory === 'string' ? parsed.aiMemory.slice(0, 1200) : '',
       notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
       launcher: {
         recentApps: Array.isArray(rawLauncher.recentApps) ? rawLauncher.recentApps : [],
@@ -181,6 +185,12 @@ class StoreService {
       launcher: this.data.launcher,
       settings: this.data.settings,
     };
+  }
+
+  saveAssistant(aiHistory, aiMemory) {
+    this.data.aiHistory = aiHistory.slice(-40);
+    this.data.aiMemory = aiMemory;
+    this.scheduleSave();
   }
 
   setTasks(tasks) {

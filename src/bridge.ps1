@@ -260,11 +260,12 @@ try {
     })[0]
 
     function Await-WinRT {
-        param($WinRtTask, [Type]$ResultType)
+        param($WinRtTask, [Type]$ResultType, [switch]$KeepCollection)
         $asTask = $script:AsTaskGeneric.MakeGenericMethod($ResultType)
         $netTask = $asTask.Invoke($null, @($WinRtTask))
         $netTask.Wait(3000) | Out-Null
         if ($netTask.IsCompleted -and -not $netTask.IsFaulted) {
+            if ($KeepCollection) { return ,$netTask.Result }
             return $netTask.Result
         }
         return $null
@@ -676,9 +677,29 @@ function Get-ThumbnailBase64($thumbRef) {
     }
 }
 
+function Resolve-MediaSession {
+    $sessions = $script:MediaManager.GetSessions()
+    $counts = @{}
+    $selected = $null
+    $script:Sources = @(foreach ($candidate in $sessions) {
+        $appId = [string]$candidate.SourceAppUserModelId
+        $counts[$appId]++
+        $key = $appId
+        if ($counts[$appId] -gt 1) { $key = "$appId #$($counts[$appId])" }
+        if ($script:Source -and $key -eq $script:Source) { $selected = $candidate }
+        $key
+    })
+    if ($selected) { return $selected }
+    $script:Source = ''
+    $current = $script:MediaManager.GetCurrentSession()
+    if ($current) { return $current }
+    if ($sessions.Count) { return $sessions[0] }
+}
+
 function Get-MediaState {
     $empty = @{
         available  = $false
+        sources = @(); selected = ''
         hasSession = $false
         title      = ''
         artist     = ''
@@ -697,13 +718,7 @@ function Get-MediaState {
         return $empty
     }
     try {
-        $session = $script:MediaManager.GetCurrentSession()
-        if ($null -eq $session) {
-            $sessions = $script:MediaManager.GetSessions()
-            if ($sessions -and $sessions.Count -gt 0) {
-                $session = $sessions[0]
-            }
-        }
+        $session = Resolve-MediaSession
         if ($null -eq $session) {
             $script:LastThumbKey = ''
             $script:LastThumbBase64 = $null
@@ -752,7 +767,7 @@ function Get-MediaState {
             $positionMs = [Math]::Max(0, $basePos)
         }
 
-        $thumbKey = "$appId|$title|$artist|$album"
+        $thumbKey = "$script:Source|$appId|$title|$artist|$album"
         if ($thumbKey -ne $script:LastThumbKey) {
             $script:LastThumbKey = $thumbKey
             if ($props -and $props.Thumbnail) {
@@ -764,6 +779,7 @@ function Get-MediaState {
 
         return @{
             available  = $true
+            sources = $script:Sources; selected = [string]$script:Source
             hasSession = $true
             title      = $title
             artist     = $artist
@@ -787,11 +803,7 @@ function Get-MediaState {
 function Invoke-MediaAction([string]$action, $value) {
     if (-not $script:WinRTAvailable -or $null -eq $script:MediaManager) { return $false }
     try {
-        $session = $script:MediaManager.GetCurrentSession()
-        if ($null -eq $session) {
-            $sessions = $script:MediaManager.GetSessions()
-            if ($sessions -and $sessions.Count -gt 0) { $session = $sessions[0] }
-        }
+        $session = Resolve-MediaSession
         if ($null -eq $session) { return $false }
         switch ($action) {
             'play'   { return [bool](Await-WinRT ($session.TryPlayAsync()) ([bool])) }
@@ -811,7 +823,7 @@ function Invoke-MediaAction([string]$action, $value) {
 
 # --- System Metrics ---
 function Get-SystemMetrics {
-    $cpu = 0
+    $cpu = $null
     if ($script:CpuApiAvailable) {
         $sample = [WinNotchCpu]::Sample()
         if ($sample) {
@@ -827,7 +839,7 @@ function Get-SystemMetrics {
 
     $ramUsedGb = 0.0
     $ramTotalGb = 0.0
-    $ramPct = 0
+    $ramPct = $null
     try {
         $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
         $totalKb = [double]$os.TotalVisibleMemorySize
@@ -841,21 +853,22 @@ function Get-SystemMetrics {
     } catch {}
 
     $hasBattery = $false
-    $batteryPct = 100
+    $batteryPct = $null
     $charging = $false
     $minutesLeft = -1
     try {
         $ps = [System.Windows.Forms.SystemInformation]::PowerStatus
-        if ($ps.BatteryChargeStatus -ne [System.Windows.Forms.BatteryChargeStatus]::NoSystemBattery) {
+        if ($ps.BatteryChargeStatus -notin @('NoSystemBattery','Unknown') -and $ps.BatteryLifePercent -ge 0 -and $ps.BatteryLifePercent -le 1) {
             $hasBattery = $true
             $batteryPct = [int][Math]::Round([Math]::Max(0, [Math]::Min(100, $ps.BatteryLifePercent * 100)))
-            $charging = ($ps.PowerLineStatus -eq [System.Windows.Forms.PowerLineStatus]::Online)
+            $charging = ($ps.BatteryChargeStatus.HasFlag([System.Windows.Forms.BatteryChargeStatus]::Charging))
             if ($ps.BatteryLifeRemaining -gt 0) {
                 $minutesLeft = [int][Math]::Round($ps.BatteryLifeRemaining / 60.0)
             }
         }
     } catch {}
 
+    $nic = $null
     $online = $false
     $netName = ''
     try {
@@ -873,7 +886,67 @@ function Get-SystemMetrics {
         }
     } catch {}
 
+    $diskPct = $null
+    $freeGb = $null
+    try {
+        $disk = [IO.DriveInfo]::new($env:SystemDrive)
+        $freeGb = [Math]::Round($disk.AvailableFreeSpace / 1GB, 1)
+        $diskPct = [Math]::Round(100 * (1 - $disk.TotalFreeSpace / $disk.TotalSize))
+    } catch {}
+    $rx = $null
+    $tx = $null
+    try {
+        if ($nic) {
+            $stats = $nic.GetIPStatistics()
+            $now = [Diagnostics.Stopwatch]::GetTimestamp()
+            $prev = $script:NetworkSample
+            $script:NetworkSample = @{id=$nic.Id; time=$now; rx=$stats.BytesReceived; tx=$stats.BytesSent}
+            if ($prev -and $prev.id -eq $nic.Id) {
+                $seconds = ($now - $prev.time) / [Diagnostics.Stopwatch]::Frequency
+                if ($seconds -gt 0 -and $stats.BytesReceived -ge $prev.rx -and $stats.BytesSent -ge $prev.tx) {
+                    $rx = [Math]::Round(($stats.BytesReceived - $prev.rx) / $seconds)
+                    $tx = [Math]::Round(($stats.BytesSent - $prev.tx) / $seconds)
+                }
+            }
+            $netName = $nic.Name
+        } else { $script:NetworkSample = $null }
+    } catch {}
+    $gpu = $null
+    $temp = $null
+    if ($req.detail) {
+        try {
+            $engines = Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -ErrorAction Stop |
+                Group-Object { $_.Name -replace '^pid_\d+_', '' } |
+                ForEach-Object { ($_.Group | Measure-Object UtilizationPercentage -Sum).Sum }
+            if ($null -ne $engines) { $gpu = [Math]::Min(100.0,[double](($engines | Measure-Object -Maximum).Maximum)) }
+        } catch {}
+        try {
+            $sensor = Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -ErrorAction Stop |
+                Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -eq 'GPU Core' } | Select-Object -First 1
+            if ($null -ne $sensor.Value) { $temp = [Math]::Round($sensor.Value,1) }
+        } catch {}
+    }
+    $jobs = @()
+    if ($req.watchJobs) {
+        $jobs = @(Get-Process -Name msbuild,ninja,cmake -ErrorAction SilentlyContinue |
+            ForEach-Object { @{id=$_.Id; name=$_.ProcessName} })
+        if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress') {
+            $jobs += @{id='msi';name='Windows Installer';type='install'}
+        }
+        try {
+            $jobs += @(Get-BitsTransfer -ErrorAction Stop | Where-Object { $_.JobState -in @('Transferring','Connecting','Suspended','Queued','Error','TransientError') } |
+                ForEach-Object {
+                    $pct = $null
+                    if ($_.BytesTotal -gt 0 -and $_.BytesTotal -lt [Int64]::MaxValue) {
+                        $pct = [Math]::Round(100.0 * $_.BytesTransferred / $_.BytesTotal,1)
+                    }
+                    @{id=$_.JobId.ToString(); name=$_.DisplayName; type=$_.TransferType.ToString().ToLowerInvariant(); progress=$pct; state=$_.JobState.ToString()}
+                })
+        } catch {}
+    }
     return @{
+        diskPct = $diskPct; freeGb = $freeGb; gpu = $gpu; gpuTemp = $temp
+        rx = $rx; tx = $tx; jobs = $jobs
         cpu         = $cpu
         ramPct      = $ramPct
         ramUsedGb   = $ramUsedGb
@@ -962,6 +1035,110 @@ function Invoke-QuickAction([string]$name) {
     return $false
 }
 
+try {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class IslandWindows {
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int mode);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+    private delegate bool Callback(IntPtr h, IntPtr context);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Callback cb, IntPtr context);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr h,System.Text.StringBuilder text,int max);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h,out uint owner);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr h,int index);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h,int key,out int value,int size);
+    public static uint Owner(IntPtr h) {
+        uint owner;
+        GetWindowThreadProcessId(h,out owner);
+        return owner;
+    }
+    public static string Title(IntPtr h) {
+        var buffer = new System.Text.StringBuilder(512);
+        GetWindowText(h,buffer,buffer.Capacity);
+        return buffer.ToString();
+    }
+    public static IntPtr[] List(uint self) {
+        var handles = new System.Collections.Generic.List<IntPtr>();
+        EnumWindows(delegate(IntPtr h, IntPtr ctx) {
+            int cloaked;
+            if (!IsWindowVisible(h) || Owner(h)==self || (GetWindowLong(h,-20) & 0x80)!=0) return true;
+            if (DwmGetWindowAttribute(h,14,out cloaked,4)==0 && cloaked!=0) return true;
+            if (Title(h).Length>0) handles.Add(h);
+            return true;
+        },IntPtr.Zero);
+        return handles.ToArray();
+    }
+
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,int flags);
+}
+'@ -ErrorAction Stop
+} catch {}
+
+function List-Windows {
+    $fg = [IslandWindows]::GetForegroundWindow()
+    foreach ($h in [IslandWindows]::List($req.ownPid)) {
+        @{id=$h.ToString();owner=[IslandWindows]::Owner($h);title=[IslandWindows]::Title($h);active=($fg -eq $h)}
+    }
+}
+
+function Set-DesktopWindow {
+    $h = [IntPtr]::new([long]$req.handle)
+    if ([IslandWindows]::Owner($h) -ne $req.owner -or ![IslandWindows]::IsWindowVisible($h)) { return $false }
+    switch ($req.action) {
+        'switch' {
+            if ([IslandWindows]::IsIconic($h)) { [IslandWindows]::ShowWindowAsync($h,9) | Out-Null }
+            return [IslandWindows]::SetForegroundWindow($h)
+        }
+        'minimize' { return [IslandWindows]::ShowWindowAsync($h,6) }
+        'maximize' { return [IslandWindows]::ShowWindowAsync($h,3) }
+    }
+    $area = [Windows.Forms.Screen]::FromHandle($h).WorkingArea
+    $half = [int]($area.Width/2)
+    switch ($req.action) {
+        'left' { $b = @($area.X,$area.Y,$half,$area.Height) }
+        'right' { $b = @(($area.X+$half),$area.Y,($area.Width-$half),$area.Height) }
+        'center' { $b = @(($area.X+$half/2),($area.Y+$area.Height/8),$half,($area.Height*0.75)) }
+        'resize' { $b = $req.bounds }
+        default { return $false }
+    }
+    $rect = [Drawing.Rectangle]::new($b[0],$b[1],$b[2],$b[3])
+    if (!([Windows.Forms.Screen]::AllScreens | Where-Object { $_.WorkingArea.IntersectsWith($rect) })) { return $false }
+    [IslandWindows]::ShowWindowAsync($h,9) | Out-Null
+    return [IslandWindows]::SetWindowPos($h,[IntPtr]::Zero,$b[0],$b[1],$b[2],$b[3],0x4014)
+}
+
+function Read-Notifications([bool]$request) {
+    try {
+        $listener = [Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications, ContentType=WindowsRuntime]::Current
+        $status = $listener.GetAccessStatus()
+        if ($request -and $status.ToString() -eq 'Unspecified') {
+            $accessType = [Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus, Windows.UI.Notifications, ContentType=WindowsRuntime]
+            $status = Await-WinRT ($listener.RequestAccessAsync()) $accessType
+        }
+        if ($status.ToString() -ne 'Allowed') { return @{status=$status.ToString()} }
+        $null = [Windows.UI.Notifications.NotificationKinds, Windows.UI.Notifications, ContentType=WindowsRuntime]
+        $null = [Windows.UI.Notifications.UserNotification, Windows.UI.Notifications, ContentType=WindowsRuntime]
+        $task = $listener.GetNotificationsAsync([Windows.UI.Notifications.NotificationKinds]::Toast)
+        $list = Await-WinRT $task ([System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]) -KeepCollection
+        if ($null -eq $list) { return @{status='Read timed out'} }
+        $items = @(foreach ($item in $list) {
+            $binding = $item.Notification.Visual.GetBinding('ToastGeneric')
+            if (!$binding) { continue }
+            $text = @($binding.GetTextElements() | ForEach-Object { $_.Text })
+            $appName = $item.AppInfo.DisplayInfo.DisplayName
+            if ($text.Count -and $appName -notmatch '^WinNotch') {
+                @{id="windows:$($item.Id):$($item.CreationTime.Ticks)"; appName=$appName
+                  title=$text[0]; body=($text | Select-Object -Skip 1) -join ' '; groupKey=$item.AppInfo.AppUserModelId }
+            }
+        })
+        return @{status='Allowed';items=$items}
+    } catch { return @{status='Unavailable: Windows requires an authorized notification listener host'} }
+}
+
 function Send-Json($obj) {
     $json = $obj | ConvertTo-Json -Compress -Depth 6
     [Console]::Out.WriteLine($json)
@@ -997,6 +1174,15 @@ while ($running) {
     $cmd = [string]$req.cmd
 
     switch ($cmd) {
+        'windows.list' {
+            try { Send-Json @{id=$id; windows=@(List-Windows)} } catch { Send-Json @{id=$id;ok=$false} }
+        }
+        'windows.act' {
+            try { Send-Json @{id=$id;ok=(Set-DesktopWindow)} } catch { Send-Json @{id=$id;ok=$false} }
+        }
+        'notifications' {
+            Send-Json @{id=$id; result=(Read-Notifications ([bool]$req.request))}
+        }
         'poll' {
             $includeMetrics = [bool]$req.includeMetrics
             $includeBrightness = [bool]$req.includeBrightness
@@ -1057,6 +1243,10 @@ while ($running) {
         }
         'toggles.get' {
             Send-Json @{ id = $id; ok = $true; toggles = (Get-QuickToggleStates) }
+        }
+        'media.select' {
+            $script:Source = [string]$req.source
+            Send-Json @{id=$id; ok=$true; media=Get-MediaState}
         }
         'media.action' {
             $ok = Invoke-MediaAction ([string]$req.action) $req.value

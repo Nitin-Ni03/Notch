@@ -26,7 +26,7 @@ export function resolveMascotState({
   if (tempExpr) return tempExpr;
   if (dnd) return 'sleeping';
   if (blinking) return 'blinking';
-  if (activePanel === 'ai') return 'thinking';
+  if (activePanel === 'ai') return 'idle';
   if (hovering || cursorNear) return 'following_cursor';
   if (isPlaying) return 'listening';
   if (muted) return 'sleeping';

@@ -1,6 +1,8 @@
 # WinNotch 2.0 — Futuristic Dynamic Island & Windows Productivity Companion
 
 [Phase 1 and 2 change log, architecture and release checks](PHASES-1-2.md)
+[Phase 3 and 4 setup, architecture, privacy and validation](PHASES-3-4.md)
+
 
 WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular Electron architecture, a state-driven Framer Motion Dynamic Island engine, Zustand shared state, Tailwind glassmorphism HUD design, minimal cursor-tracking mascot eyes, native Windows controls via PowerShell, and Windows login startup support.
 
@@ -18,9 +20,9 @@ WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular E
   - `windowsSystemService.js` — Core Audio volume/mute/output device switcher, brightness, WinRT Wi-Fi/Bluetooth/Airplane radios, DND, Night Light, CPU/RAM/Battery metrics, active app detection, and clipboard history.
   - `mediaService.js` — Real-time WinRT GSMTC session reader, album art extraction, and transport actions.
   - `activityService.js` — Smart Live Activities manager, Downloads folder watcher, streaming file copy/move progress, and timer sync.
-  - `notificationService.js` — Notification Center queue, read/unread & grouping, DND awareness, Electron native toasts, and Phase 3 WinRT `UserNotificationListener` ingestion boundary.
+  - `notificationService.js` — Notification Center queue, read/unread & grouping, DND awareness, Electron native toasts, and opt-in WinRT `UserNotificationListener` polling on authorized hosts.
   - `launcherService.js` — Async Start Menu app indexer and safe allowlisted launcher execution.
-  - `aiService.js` — Prepared Cloud/Local AI interface with Windows DPAPI (`safeStorage`) encrypted credential handling and Local-Only privacy guard.
+  - `aiService.js` — Streaming Ollama and OpenAI orchestration with Windows DPAPI (`safeStorage`) encrypted credential handling and Local-Only privacy guard.
 
 ### Renderer (`src/renderer/src/`)
 - **Dynamic Island State Engine** (`src/renderer/src/engine/islandStateEngine.js`): Resolves `idle`, `hover`, `media`, `notification`, `live_activity`, `ai_assistant`, `control_center`, `quick_launcher`, and `pinned_expanded`, preserving underlying activity state across transient notification interruptions.

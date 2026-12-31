@@ -46,6 +46,7 @@
       "src/bridge.ps1"
     ],
     "extraResources": [
+      { "from": "src/dictation.ps1", "to": "dictation.ps1" },
       {
         "from": "src/bridge.ps1",
         "to": "bridge.ps1"

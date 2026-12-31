@@ -93,6 +93,8 @@ const bridgeService = new BridgeService({
   scriptPath: resolveBridgeScriptPath(),
   logger,
   getPollContext: () => ({
+    monitorMs: storeService.getSettings().monitorMs,
+    watchJobs: storeService.getSettings().watchJobs,
     trackActiveAppActivity: Boolean(storeService.getSettings().trackActiveAppActivity),
   }),
 });
@@ -134,7 +136,12 @@ const launcherService = new LauncherService({
   logger,
 });
 
+const { DesktopWindows } = require('./main/services/desktopWindows');
+const desktop = new DesktopWindows(bridgeService);
+const { Dictation } = require('./main/services/dictation');
+const dictation = new Dictation(app.isPackaged ? process.resourcesPath : __dirname);
 const aiService = new AiService({
+  desktop, launcherService, activityService, windowsSystemService, mediaService, dialog,
   storeService,
   secureSettings,
   logger,
@@ -186,7 +193,7 @@ app.whenReady().then(() => {
   // Update the media snapshot before the IPC poll subscriber reads it.
   mediaService.start();
   const unregIpc = registerIpcHandlers({
-    ipcMain,
+    ipcMain, desktop, dictation,
     dialog,
     shell,
     app,
@@ -215,6 +222,9 @@ app.whenReady().then(() => {
   // Warm up Start Menu index asynchronously off the main path
   setTimeout(() => launcherService.refreshAppIndex(), 1500);
 
+  lifecycle.addDisposer(() => notificationService.listen(false));
+  lifecycle.addDisposer(() => aiService.cancel());
+  lifecycle.addDisposer(() => dictation.stop());
   lifecycle.addDisposer(detachGlobalErrors);
   lifecycle.addDisposer(unregIpc);
   lifecycle.addDisposer(() => trayManager.dispose());

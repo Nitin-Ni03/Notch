@@ -174,7 +174,8 @@ class BridgeService extends EventEmitter {
     });
   }
 
-  setExpanded(expanded) {
+  setExpanded(expanded, monitor = false) {
+    this.monitor = expanded && monitor;
     const next = Boolean(expanded);
     if (this.expanded === next) return;
     this.expanded = next;
@@ -203,14 +204,16 @@ class BridgeService extends EventEmitter {
     try {
       this.pollCounter += 1;
       const ctx = this.getPollContext() || {};
-      const includeMetrics = forceMetrics || this.pollCounter % 3 === 1;
+      const interval = Math.max(2000, ctx.monitorMs || 5000, this.expanded ? 0 : 10000);
+      const includeMetrics = forceMetrics || !this.lastMetrics || Date.now() - this.lastMetrics >= interval;
+      if (includeMetrics) this.lastMetrics = Date.now();
       const includeBrightness = forceBrightness || this.pollCounter % 5 === 1;
       const includeToggles = forceToggles || this.pollCounter % 4 === 1;
       const includeApp = Boolean(ctx.trackActiveAppActivity) && (forceMetrics || this.pollCounter % 2 === 1);
 
       const res = await this.sendCommand({
         cmd: 'poll',
-        includeMetrics,
+        includeMetrics, detail: Boolean(this.expanded && this.monitor), watchJobs: Boolean(ctx.watchJobs),
         includeBrightness,
         includeToggles,
         includeApp,
