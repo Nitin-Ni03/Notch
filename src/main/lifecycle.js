@@ -98,7 +98,7 @@ class AppLifecycle {
       }
 
       const settings = this.storeService.getSettings();
-      const launcherShortcut = settings.launcherShortcut || 'Alt+Space';
+      const launcherShortcut = settings.launcherShortcut === 'CommandOrControl+Shift+K' ? settings.launcherShortcut : 'CommandOrControl+Shift+J';
       const okLauncher = this.globalShortcut.register(launcherShortcut, () => {
         this.eventBus.publish(TOPICS.ISLAND_COMMAND, { type: 'open-tab', payload: 'launcher' });
       });

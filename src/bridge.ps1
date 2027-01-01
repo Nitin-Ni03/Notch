@@ -127,6 +127,30 @@ public static class WinNotchAudio
         return (IAudioEndpointVolume)obj;
     }
 
+    [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IMeter {
+        [PreserveSig] int GetPeakValue(out float level);
+    }
+    private static IMeter meter;
+    private static DateTime renew;
+    public static float Peak() {
+        try {
+            if (meter==null || DateTime.UtcNow>=renew) {
+                var enumerator=(IMMDeviceEnumerator)(new MMDeviceEnumerator());
+                IMMDevice device;
+                Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0,1,out device));
+                Guid iid=typeof(IMeter).GUID;
+                object obj;
+                Marshal.ThrowExceptionForHR(device.Activate(ref iid,23,IntPtr.Zero,out obj));
+                meter=(IMeter)obj;
+                renew=DateTime.UtcNow.AddSeconds(10);
+            }
+            float level;
+            Marshal.ThrowExceptionForHR(meter.GetPeakValue(out level));
+            return level;
+        } catch { meter=null; return 0; }
+    }
+
     public static int GetVolume()
     {
         var vol = GetVolumeInterface();
@@ -1040,6 +1064,14 @@ try {
 using System;
 using System.Runtime.InteropServices;
 public static class IslandWindows {
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int x,y,right,bottom; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h,out Rect rect);
+    public static int[] Bounds(IntPtr h) {
+        Rect r;
+        if(IsIconic(h) || !GetWindowRect(h,out r)) return null;
+        return new int[]{r.x,r.y,r.right-r.x,r.bottom-r.y};
+    }
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
@@ -1078,10 +1110,12 @@ public static class IslandWindows {
 '@ -ErrorAction Stop
 } catch {}
 
+try { [IslandWindows]::SetThreadDpiAwarenessContext([IntPtr]::new(-4)) | Out-Null } catch {}
+
 function List-Windows {
     $fg = [IslandWindows]::GetForegroundWindow()
     foreach ($h in [IslandWindows]::List($req.ownPid)) {
-        @{id=$h.ToString();owner=[IslandWindows]::Owner($h);title=[IslandWindows]::Title($h);active=($fg -eq $h)}
+        @{id=$h.ToString();bounds=[IslandWindows]::Bounds($h);owner=[IslandWindows]::Owner($h);title=[IslandWindows]::Title($h);active=($fg -eq $h)}
     }
 }
 
@@ -1097,6 +1131,11 @@ function Set-DesktopWindow {
         'maximize' { return [IslandWindows]::ShowWindowAsync($h,3) }
     }
     $area = [Windows.Forms.Screen]::FromHandle($h).WorkingArea
+    if ($null -ne $req.monitor) {
+        $screens = [Windows.Forms.Screen]::AllScreens
+        if ($req.monitor -ge $screens.Length) { return $false }
+        $area=$screens[$req.monitor].WorkingArea
+    }
     $half = [int]($area.Width/2)
     switch ($req.action) {
         'left' { $b = @($area.X,$area.Y,$half,$area.Height) }
@@ -1174,8 +1213,13 @@ while ($running) {
     $cmd = [string]$req.cmd
 
     switch ($cmd) {
+        'audio.peak' {
+            $peak=0
+            if ($script:AudioAvailable) { $peak=[WinNotchAudio]::Peak() }
+            Send-Json @{id=$id;peak=$peak}
+        }
         'windows.list' {
-            try { Send-Json @{id=$id; windows=@(List-Windows)} } catch { Send-Json @{id=$id;ok=$false} }
+            try { Send-Json @{id=$id; windows=@(List-Windows);monitors=@([Windows.Forms.Screen]::AllScreens | ForEach-Object { $_.DeviceName })} } catch { Send-Json @{id=$id;ok=$false} }
         }
         'windows.act' {
             try { Send-Json @{id=$id;ok=(Set-DesktopWindow)} } catch { Send-Json @{id=$id;ok=$false} }

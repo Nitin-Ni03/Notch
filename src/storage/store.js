@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CURRENT_SCHEMA_VERSION = 2;
+const CURRENT_SCHEMA_VERSION = 3;
 
 function createDefaultStore(shouldUseDarkColors = true) {
   return {
@@ -39,6 +39,7 @@ function createDefaultStore(shouldUseDarkColors = true) {
       customShortcuts: [],
     },
     settings: {
+      sensitivity:50, cooldown:1200, gestures:{}, contextHints:true, pillExtra:0,
       hoverToExpand: true,
       alwaysOnTop: true,
       showClockInPill: true,
@@ -71,7 +72,7 @@ function createDefaultStore(shouldUseDarkColors = true) {
       clipboardCaptureEnabled: true,
       notificationHistoryEnabled: true,
       localOnlyMode: true,
-      launcherShortcut: 'Alt+Space',
+      launcherShortcut: 'CommandOrControl+Shift+J',
       notificationSounds: true,
       notificationSoundPreset: 'chime',
       monitorMs: 5000, networkActivity: false, watchJobs: false,
@@ -131,6 +132,7 @@ class StoreService {
       settings: {
         ...defaults.settings,
         ...rawSettings,
+        launcherShortcut: rawSettings.launcherShortcut === 'CommandOrControl+Shift+K' ? rawSettings.launcherShortcut : defaults.settings.launcherShortcut,
       },
     };
   }
@@ -141,7 +143,9 @@ class StoreService {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf8');
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('Invalid store');
+        if (parsed.schemaVersion > CURRENT_SCHEMA_VERSION) this.readOnly=true;
+        {
           const migrated = this._migrate(parsed);
           if ((parsed.schemaVersion || 1) < CURRENT_SCHEMA_VERSION) {
             this._log('info', `Migrated user store from v${parsed.schemaVersion || 1} to v${CURRENT_SCHEMA_VERSION}`);
@@ -161,6 +165,11 @@ class StoreService {
         this._log('error', 'Failed to back up corrupt store', bakErr);
       }
     }
+    this.recovering=true;
+    try {
+      const previous=JSON.parse(fs.readFileSync(this.filePath+'.bak','utf8'));
+      if(previous && typeof previous==='object' && !Array.isArray(previous)) return this._migrate(previous);
+    } catch {}
     return createDefaultStore(this.shouldUseDarkColors);
   }
 
@@ -253,7 +262,13 @@ class StoreService {
     try {
       fs.mkdirSync(dir, { recursive: true });
       const payload = JSON.stringify(this.data, null, 2);
-      fs.writeFileSync(tmpFile, payload, 'utf8');
+      if(this.readOnly) return false;
+      if(!this.recovering && fs.existsSync(this.filePath)){
+        const backup=this.filePath+'.bak';
+        fs.copyFileSync(this.filePath,backup+'.tmp');
+        fs.renameSync(backup+'.tmp',backup);
+      }
+      fs.writeFileSync(tmpFile, payload, {mode:0o600});
       try {
         fs.renameSync(tmpFile, this.filePath);
       } catch (renameErr) {
@@ -262,6 +277,7 @@ class StoreService {
         try { fs.unlinkSync(tmpFile); } catch {}
         this._log('warn', 'Rename fell back to copyFileSync during atomic save', renameErr);
       }
+      this.recovering=false;
       this.dirty = false;
       return true;
     } catch (err) {

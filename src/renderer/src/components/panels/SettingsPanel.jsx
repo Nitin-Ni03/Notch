@@ -1,3 +1,4 @@
+import Interaction from "../Interaction";
 /* ============================================================================
  * Win-Notch 2.0 — 7-Page Modern Settings Hub
  *
@@ -188,6 +189,7 @@ export default function SettingsPanel() {
         <h2 className="text-base font-semibold tracking-tight">{NAV_SECTIONS.find(item => item.id === section)?.label}</h2>
         {section === 'appearance' && (
           <>
+            <Interaction />
             <SegRow
               label="Theme Mode"
               value={settings.themeMode || 'auto'}
@@ -405,9 +407,9 @@ export default function SettingsPanel() {
             />
             <SegRow
               label="Quick Launcher Shortcut"
-              value={settings.launcherShortcut || 'Alt+Space'}
+              value={settings.launcherShortcut || 'CommandOrControl+Shift+J'}
               options={[
-                { id: 'Alt+Space', label: 'Alt+Space' },
+                { id: 'CommandOrControl+Shift+J', label: 'Ctrl+Shift+J' },
                 { id: 'CommandOrControl+Shift+K', label: 'Ctrl+Shift+K' },
               ]}
               onChange={(launcherShortcut) => updateSettings({ launcherShortcut })}

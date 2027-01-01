@@ -76,6 +76,17 @@ export default function App() {
   // Initialize IPC subscriptions & global focus/escape handlers
   useEffect(() => {
     initialize();
+    const release=useNotchStore.subscribe((s,p)=>{
+      const low=b=>b.hasBattery && !b.charging && b.batteryPct!=null && b.batteryPct<=15;
+      if (!s.initialized || !p.initialized) return;
+      if (s.live!==p.live && !s.assistantBusy && s.live.activities.some(a=>!p.live.activities.some(b=>a.id===b.id))) s.triggerMascot('happy',750);
+      if (s.settings.contextHints===false || s.bridge.toggles.dnd) return;
+      if (!p.timer.running && s.timer.running && s.timer.mode==='countdown') window.notch?.notify('Focus timer started','Enable Do Not Disturb in Controls to silence alerts.');
+      if(low(s.bridge.system)&&!low(p.bridge.system)) window.notch?.notify('Low battery','Connect power or turn on battery saver.');
+      if(s.live!==p.live) for(const a of s.live.activities) {
+        if(a.type==='download' && a.status==='completed' && p.live.activities.some(b=>b.id===a.id && b.status!=='completed')) window.notch?.notify('Download complete','Saved to Downloads');
+      }
+    });
 
     const api = window.notch;
     const unsubs = [];
@@ -159,6 +170,8 @@ export default function App() {
     window.addEventListener('pointerup', onPointerUp);
 
     return () => {
+      release();
+      useNotchStore.getState().stopCamera?.();
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('keydown', onKeyDown);

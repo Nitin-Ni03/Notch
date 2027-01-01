@@ -146,7 +146,7 @@ function validateSettingsPatch(patch) {
   const clean = {};
 
   const boolKeys = [
-    'watchJobs', 'networkActivity', 'aiTools', 'aiSpeech', 'aiVoice', 'aiHistory',
+    'contextHints', 'watchJobs', 'networkActivity', 'aiTools', 'aiSpeech', 'aiVoice', 'aiHistory',
     'hoverToExpand',
     'alwaysOnTop',
     'showClockInPill',
@@ -177,6 +177,16 @@ function validateSettingsPatch(patch) {
   if ('blurIntensity' in patch) clean.blurIntensity = clampInt(patch.blurIntensity, 0, 36, 24);
   if ('borderRadius' in patch) clean.borderRadius = clampInt(patch.borderRadius, 8, 36, 24);
   if ('autoCollapseMs' in patch) clean.autoCollapseMs = clampInt(patch.autoCollapseMs, 150, 3000, 420);
+  for (const [key,min,max,fallback] of [['sensitivity',0,100,50],['cooldown',500,4000,1200],['pillExtra',0,100,0]]) {
+    if (key in patch) clean[key] = clampInt(patch[key],min,max,fallback);
+  }
+  if (patch.gestures && typeof patch.gestures === 'object') {
+    clean.gestures = {};
+    for (const key of ['palm','fist','left','right','up','down','pinch','two','movement']) {
+      if (['controls','media','launcher','louder','quieter','prev','next','toggle','off'].includes(patch.gestures[key]))
+        clean.gestures[key] = patch.gestures[key];
+    }
+  }
   if ('notchOffsetY' in patch) clean.notchOffsetY = clampInt(patch.notchOffsetY, -20, 200, 0);
   if ([2000, 5000, 10000, 30000].includes(patch.monitorMs)) clean.monitorMs = patch.monitorMs;
   for (const key of ['aiCloudModel', 'aiLocalModel']) {
@@ -209,9 +219,10 @@ function validateSettingsPatch(patch) {
   if (typeof patch.aiProvider === 'string' && ALLOWED_AI_PROVIDERS.has(patch.aiProvider)) {
     clean.aiProvider = patch.aiProvider;
   }
+  if (['off','digits','letters'].includes(patch.snapKeys)) clean.snapKeys=patch.snapKeys;
   if (typeof patch.launcherShortcut === 'string') {
     const sc = patch.launcherShortcut.trim().slice(0, 40);
-    if (['Alt+Space','CommandOrControl+Shift+K','CommandOrControl+Shift+J'].includes(sc)) clean.launcherShortcut = sc;
+    if (['CommandOrControl+Shift+J','CommandOrControl+Shift+K'].includes(sc)) clean.launcherShortcut = sc;
   }
   if (typeof patch.displayId === 'number' && Number.isFinite(patch.displayId)) {
     clean.displayId = patch.displayId;

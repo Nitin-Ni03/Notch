@@ -1,3 +1,4 @@
+import { Indicator } from "../Interaction";
 /* ============================================================================
  * Win-Notch 2.0 — Dynamic Island Shell & Spring Geometry Engine
  *
@@ -113,7 +114,7 @@ export default function DynamicIslandShell({ children }) {
           data-surface={surfaceMode}
           data-island-state={islandState}
           animate={{
-            width: geometry.width,
+            width: geometry.width + (surfaceMode===SURFACE_MODES.COMPACT ? settings.pillExtra || 0 : 0),
             height: geometry.height,
             borderRadius: geometry.borderRadius,
           }}
@@ -129,6 +130,7 @@ export default function DynamicIslandShell({ children }) {
           className="relative overflow-hidden notch-glass will-change-[width,height]"
         >
           {/* Specular Inner Glass Rim */}
+          <Indicator />
           <div className="absolute inset-0 notch-specular pointer-events-none rounded-[inherit] z-0" />
 
           {/* Lightweight Opacity-Only Idle Breathing Accent Edge */}

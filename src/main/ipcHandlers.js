@@ -299,17 +299,25 @@ function registerIpcHandlers({
     return next;
   });
 
+  function onShelf(file) {
+    return file && storeService.getAll().shelf.some(item=>validator.validateFilePath(item?.path)===file);
+  }
   // ---------------- File Shelf & Transfers ----------------
   ipcMain.handle('shell:open-path', async (_, filePath) => {
     const safePath = validator.validateFilePath(filePath);
-    if (!safePath || !fs.existsSync(safePath)) return false;
+    if (!onShelf(safePath) || !fs.existsSync(safePath)) return false;
+    const decision=await dialog.showMessageBox(windowManager.mainWindow,{
+      type:'question',buttons:['Cancel','Open'],defaultId:0,cancelId:0,
+      message:'Open this shelf item with Windows?',detail:safePath
+    });
+    if(decision.response!==1) return false;
     const err = await shell.openPath(safePath);
     return !err;
   });
 
   ipcMain.handle('shell:reveal-path', (_, filePath) => {
     const safePath = validator.validateFilePath(filePath);
-    if (!safePath || !fs.existsSync(safePath)) return false;
+    if (!safePath || (!onShelf(safePath) && !activityService.getSnapshot().activities.some(a=>a.filePath===safePath)) || !fs.existsSync(safePath)) return false;
     shell.showItemInFolder(safePath);
     return true;
   });
@@ -339,9 +347,10 @@ function registerIpcHandlers({
     const win = windowManager.mainWindow;
     if (!win || win.isDestroyed() || !payload || typeof payload !== 'object') return { ok: false };
     const safeSrc = validator.validateFilePath(payload.srcPath);
-    if (!safeSrc) return { ok: false, error: 'Invalid source file path.' };
+    if (!onShelf(safeSrc)) return { ok: false, error: 'Invalid source file path.' };
     const mode = validator.validateTransferMode(payload.mode);
     const dirRes = await dialog.showOpenDialog(win, {
+      message:safeSrc,
       title: mode === 'move' ? 'Choose destination folder to MOVE file' : 'Choose destination folder to COPY file',
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -414,17 +423,6 @@ function registerIpcHandlers({
 
   ipcMain.handle('notification:listen', (_, enabled) => notificationService.listen(enabled === true));
   ipcMain.handle('notification:get-snapshot', () => notificationService.getSnapshot());
-  ipcMain.handle('notification:push-preview', (_, payload) => {
-    const clean = validator.validateNotificationInput(payload) || {
-      title: 'WinNotch Preview Alert',
-      body: 'Dynamic Island notification transition test.',
-      appName: 'WinNotch',
-      priority: 'normal',
-      important: false,
-      showOsToast: true,
-    };
-    return notificationService.notify(clean, { dispatchOsToast: false, source: 'preview' });
-  });
   ipcMain.handle('notification:mark-read', (_, payload) => {
     const id = payload && validator.validateSafeId(payload.id, 120);
     if (!id) return notificationService.getSnapshot();
@@ -438,6 +436,25 @@ function registerIpcHandlers({
   ipcMain.handle('notification:clear-all', () => notificationService.clearAll());
 
   // ---------------- Quick Launcher ----------------
+  const resetSession=()=>{dictation.stop();aiService.cancel();};
+  const attachRecovery=()=>{
+    const contents=windowManager.mainWindow?.webContents;
+    contents?.on?.('render-process-gone',resetSession);
+    unsubscribers.push(()=>contents?.off?.('render-process-gone',resetSession));
+  };
+  queueMicrotask(attachRecovery);
+  let sampling=false, lastPeak=0;
+  ipcMain.handle('media:peak',async ()=>{
+    if(sampling || Date.now()-lastPeak<85 || !mediaService.getState().isPlaying) return 0;
+    sampling=true;
+    lastPeak=Date.now();
+    try {
+      const value=(await bridgeService.sendCommand({cmd:'audio.peak'},800))?.peak;
+      return Number.isFinite(value)?Math.min(1,Math.max(0,value)):0;
+    } finally { sampling=false; }
+  });
+  ipcMain.handle('windows:monitors',()=>desktop.monitors||[]);
+  ipcMain.handle('windows:layout',(_,command)=>desktop.layout(command));
   ipcMain.handle('windows:list', () => desktop.list());
   ipcMain.handle('windows:act', (_, input) => desktop.act(input));
   ipcMain.handle('launcher:folders', async (_, clear) => {
