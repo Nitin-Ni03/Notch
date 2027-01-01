@@ -74,7 +74,7 @@ class WindowManager {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        backgroundThrottling: false,
+        backgroundThrottling: true,
       },
     });
 
@@ -85,6 +85,21 @@ class WindowManager {
     this.mainWindow.setIgnoreMouseEvents(true, { forward: true });
 
     const contents = this.mainWindow.webContents;
+    const { dialog } = require('electron');
+    contents.session.setPermissionCheckHandler((wc, permission, origin, details) =>
+      wc === contents && permission === 'media' && details.mediaType === 'video');
+    contents.session.setPermissionRequestHandler(async (wc,permission,respond,details)=>{
+      if(wc !== contents || permission !== 'media' || !details.isMainFrame ||
+          details.mediaTypes?.length !== 1 || details.mediaTypes[0] !== 'video') return respond(false);
+      try {
+        const {response}=await dialog.showMessageBox(this.mainWindow,{
+          type:'question',message:'Allow hand controls to use the camera?',
+          detail:'Local processing only. Use the red Stop button on the island to end this session.',
+          buttons:['Cancel','Allow camera'],defaultId:0,cancelId:0
+        });
+        respond(response===1 && !wc.isDestroyed());
+      } catch { respond(false); }
+    });
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event) => event.preventDefault());
     contents.on('will-redirect', (event) => event.preventDefault());
@@ -111,6 +126,12 @@ class WindowManager {
 
     this.mainWindow.webContents.on('render-process-gone', (_, details) => {
       this.logger.error('window', 'Renderer process exited unexpectedly', details);
+      const now=Date.now();
+      this.crashes=(this.crashes||[]).filter(t=>now-t<60000);
+      if(details.reason!=='clean-exit' && this.crashes.length<2) {
+        this.crashes.push(now);
+        setTimeout(()=>{ if(!contents.isDestroyed()) contents.reload(); },750);
+      }
     });
 
     this.mainWindow.webContents.on('did-fail-load', (_, code, desc) => {
@@ -119,7 +140,7 @@ class WindowManager {
 
     this.mainWindow.webContents.on('console-message', (_, level, message, line, sourceId) => {
       if (level >= 2) {
-        this.logger.error('renderer', `${message} (${sourceId}:${line})`);
+        this.logger.error('renderer', 'Renderer diagnostic', {level,line});
       }
     });
 

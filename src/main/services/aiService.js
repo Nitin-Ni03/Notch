@@ -1,4 +1,4 @@
-const { Ollama, OpenAI } = require('./providers');
+
 const { execute, schemas } = require('./assistantTools');
 
 class AiService {
@@ -96,6 +96,7 @@ class AiService {
   }
 
   async route(signal) {
+    const { Ollama, OpenAI } = require('./providers');
     const s = this.storeService.getSettings();
     if (s.aiProvider !== 'cloud') {
       const local = new Ollama(s.aiLocalModel || 'llama3.2');

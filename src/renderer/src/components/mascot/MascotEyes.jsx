@@ -109,7 +109,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
   useEffect(() => {
     if (!showMascot || reducedMotion || forcedState || dnd) return;
     let timer = null;
-    let blinkTimeout = null;
+    let blinkTimeout = null, second, finish;
 
     const scheduleNext = () => {
       const base = mascotPreset === 'energetic' ? 2100 : mascotPreset === 'calm' ? 4200 : 2900;
@@ -118,9 +118,9 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
         blinkTimeout = setTimeout(() => {
           setIsBlinking(false);
           if (mascotPreset !== 'minimal' && Math.random() < 0.2) {
-            setTimeout(() => {
+            second=setTimeout(() => {
               setIsBlinking(true);
-              setTimeout(() => setIsBlinking(false), 105);
+              finish=setTimeout(() => setIsBlinking(false), 105);
             }, 125);
           }
           scheduleNext();
@@ -131,13 +131,13 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
     scheduleNext();
     return () => {
       clearTimeout(timer);
-      clearTimeout(blinkTimeout);
+      clearTimeout(blinkTimeout); clearTimeout(second); clearTimeout(finish);
     };
   }, [showMascot, reducedMotion, forcedState, dnd, mascotPreset]);
 
+  const alert=useNotchStore(s=>Boolean(s.transientNotification));
   if (!showMascot && !forcedState) return null;
-
-  const expr = forcedState || resolveMascotState({
+  const expr = forcedState || (!tempExpr && alert && !dnd && 'happy') || resolveMascotState({
     tempExpr,
     dnd,
     hovering,

@@ -9,6 +9,9 @@ function subscribe(channel, cb) {
 
 contextBridge.exposeInMainWorld('notch', {
   indexFolders: clear => ipcRenderer.invoke('launcher:folders', clear),
+  outputPeak:()=>ipcRenderer.invoke('media:peak'),
+  monitors:()=>ipcRenderer.invoke('windows:monitors'),
+  layout:command=>ipcRenderer.invoke('windows:layout',command),
   listWindows: () => ipcRenderer.invoke('windows:list'),
   windowAction: payload => ipcRenderer.invoke('windows:act', payload),
   listenWindows: enabled => ipcRenderer.invoke('notification:listen', enabled),
@@ -74,7 +77,7 @@ contextBridge.exposeInMainWorld('notch', {
   // Notification Center API
   notify: (title, body) => ipcRenderer.invoke('notch:notify', { title, body }),
   getNotifications: () => ipcRenderer.invoke('notification:get-snapshot'),
-  pushNotificationPreview: (payload) => ipcRenderer.invoke('notification:push-preview', payload),
+
   markNotificationRead: (id, read) => ipcRenderer.invoke('notification:mark-read', { id, read }),
   markAllNotificationsRead: () => ipcRenderer.invoke('notification:mark-all-read'),
   dismissNotification: (id) => ipcRenderer.invoke('notification:dismiss', id),

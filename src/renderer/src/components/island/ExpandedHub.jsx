@@ -76,6 +76,7 @@ export default function ExpandedHub() {
 
   const isLauncher = activePanel === EXPANDED_PANELS.LAUNCHER;
 
+  const camera=useNotchStore(s=>s.camera);
   const renderPanel = () => {
     switch (activePanel) {
       case EXPANDED_PANELS.CONTROLS:
@@ -110,7 +111,7 @@ export default function ExpandedHub() {
   };
 
   return (
-    <div className="w-full h-full flex flex-col px-3.5 pt-2.5 pb-3">
+    <div className="w-full h-full flex flex-col px-3.5 pt-2.5 pb-3" style={camera?{paddingTop:32}:undefined}>
       {/* Header Navigation Bar */}
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
         {/* Corner Mascot Badge */}

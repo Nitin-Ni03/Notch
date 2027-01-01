@@ -1,14 +1,20 @@
+import {useNotchStore} from '../../store/useNotchStore';
 import React, { useEffect, useState } from 'react';
 
 export default function WindowTools() {
+  const keys=useNotchStore(s=>s.settings.snapKeys || 'off');
+  const save=useNotchStore(s=>s.updateSettings);
+  const [monitors,setMonitors]=useState([]);
+  const [monitor,setMonitor]=useState(-1);
   const [windows, setWindows] = useState([]);
   const [selected, select] = useState('');
   const [message, setMessage] = useState('');
   const [bounds, setBounds] = useState({ x: 40, y: 40, width: 960, height: 700 });
 
   async function refresh() {
-    const list = (await window.notch?.listWindows()) || [];
+    const list = (await window.notch?.listWindows().catch(()=>[])) || [];
     setWindows(list);
+    setMonitors(await window.notch?.monitors()||[]);
     select((list.find((w) => w.active) || list[0])?.id || '');
     setMessage(list.length ? '' : 'No accessible Windows applications');
   }
@@ -17,12 +23,19 @@ export default function WindowTools() {
   }, []);
 
   async function apply(action) {
-    const result = await window.notch.windowAction({ id: selected, action, ...bounds });
+    const result = await window.notch.windowAction({ id: selected, action, monitor, ...bounds }).catch(()=>({error:'Windows service unavailable'}));
     setMessage(result.ok ? 'Window request sent' : result.error);
   }
 
   return (
-    <div className="nt-card flex flex-col gap-3">
+    <div className="nt-card flex flex-col gap-2 overflow-auto" onKeyDown={event=>{
+      if(!selected || event.repeat || keys==='off' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey) return;
+      const index=(keys==='digits'?['Digit1','Digit2','Digit3']:['KeyL','KeyC','KeyR']).indexOf(event.code);
+      if(index>=0){ event.preventDefault(); apply(['left','center','right'][index]); }
+    }}>
+      <label>Snap left / center / right while focused <select className="nt-input" value={keys} onChange={e=>save({snapKeys:e.target.value})}>
+        <option value="off">Off</option><option value="digits">Ctrl + Shift + 1 / 2 / 3</option><option value="letters">Ctrl + Shift + L / C / R</option>
+      </select></label>
       <div className="flex gap-2">
         <select
           aria-label="Application window"
@@ -68,6 +81,14 @@ export default function WindowTools() {
         <button className="nt-btn" disabled={!selected} onClick={() => apply('resize')}>
           Move & resize
         </button>
+      </div>
+      <div className="flex gap-2">
+        <select className="nt-input" aria-label="Snap monitor" value={monitor} onChange={e=>setMonitor(+e.target.value)}>
+          <option value={-1}>Current screen</option>
+          {monitors.map((m,i)=><option key={m} value={i}>{m}</option>)}
+        </select>
+        {['capture','restore'].map(command=><button key={command} className="nt-btn capitalize"
+          onClick={async()=>setMessage(command+' · '+await window.notch.layout(command).catch(()=>0)+' windows')}>{command} layout</button>)}
       </div>
       <span role="status">{message}</span>
     </div>

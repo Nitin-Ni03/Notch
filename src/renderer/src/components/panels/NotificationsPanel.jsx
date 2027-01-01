@@ -2,7 +2,7 @@
  * Win-Notch 2.0 — Smart Notification Center Panel (Phase 2 UI + Prepared Hook)
  *
  * Interactive notification cards, read/unread state, priority highlights,
- * group summaries, preview toast tester, and explicit Phase 3 WinRT listener
+ * group summaries, and explicit Phase 3 WinRT listener
  * integration status banner.
  * ========================================================================== */
 
@@ -24,7 +24,7 @@ export default function NotificationsPanel() {
   const settings = useNotchStore((s) => s.settings);
   const updateSettings = useNotchStore((s) => s.updateSettings);
   const setNotificationsSnapshot = useNotchStore((s) => s.setNotificationsSnapshot);
-  const collapseIsland = useNotchStore((s) => s.collapseIsland);
+
 
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState('');
@@ -37,19 +37,6 @@ export default function NotificationsPanel() {
     if (filter === 'important') return n.important;
     return true;
   });
-
-  const handleTestToast = async () => {
-    collapseIsland();
-    setTimeout(() => {
-      window.notch?.pushNotificationPreview({
-        title: 'Dynamic Island Alert',
-        body: 'Notification preview seamlessly interrupts and restores your underlying state.',
-        appName: 'WinNotch',
-        priority: 'high',
-        important: true,
-      });
-    }, 260);
-  };
 
   return (
     <div className="h-full flex flex-col gap-2 min-h-0">
@@ -84,16 +71,6 @@ export default function NotificationsPanel() {
             title={settings.notificationSounds ? 'Mute notification chimes' : 'Enable notification chimes'}
           >
             {settings.notificationSounds ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-          </button>
-
-          <button
-            type="button"
-            disabled={dnd || !window.notch}
-            onClick={handleTestToast}
-            className="px-2.5 py-1 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--accent)] text-[11px] font-semibold hover:bg-[var(--accent)] hover:text-[var(--accent-ink)] transition-colors"
-            title="Collapse notch and preview an incoming Dynamic Island toast"
-          >
-            Preview Toast
           </button>
 
           <button

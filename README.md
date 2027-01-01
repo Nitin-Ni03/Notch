@@ -2,6 +2,7 @@
 
 [Phase 1 and 2 change log, architecture and release checks](PHASES-1-2.md)
 [Phase 3 and 4 setup, architecture, privacy and validation](PHASES-3-4.md)
+[Phase 5 and 6 user guide, QA report and release limitations](PHASES-5-6.md)
 
 
 WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular Electron architecture, a state-driven Framer Motion Dynamic Island engine, Zustand shared state, Tailwind glassmorphism HUD design, minimal cursor-tracking mascot eyes, native Windows controls via PowerShell, and Windows login startup support.
@@ -14,7 +15,7 @@ WinNotch 2.0 upgrades the Dynamic Island experience for Windows with a modular E
 - **Central Event Bus** (`src/main/eventBus.js`): Decoupled publish/subscribe bus with fault-isolated subscriber handling.
 - **Window Manager** (`src/main/windowManager.js`): Transparent, frameless, always-on-top Dynamic Island window (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`), multi-monitor positioning, and configurable cursor tracking.
 - **Tray Manager** (`src/main/trayManager.js`): Windows system tray icon and dynamic context menu synced with Pin/Unpin and Startup toggles.
-- **Lifecycle & Windows Startup** (`src/main/lifecycle.js`): Single-instance lock, Electron `app.setLoginItemSettings` integration for Windows sign-in startup in background compact mode (`--autostart --background`), and global shortcuts (`Ctrl+Shift+Space`, `Alt+Space`).
+- **Lifecycle & Windows Startup** (`src/main/lifecycle.js`): Single-instance lock, Electron `app.setLoginItemSettings` integration for Windows sign-in startup in background compact mode (`--autostart --background`), and global shortcuts (`Ctrl+Shift+Space`, `Ctrl+Shift+J` or `Ctrl+Shift+K`).
 - **Centralized Validated IPC** (`src/main/ipcHandlers.js` + `src/services/ipcValidator.js`): Strict schema validation, path checks, and allowlists across every IPC channel; restricted `src/preload.js` bridge.
 - **Modular Services** (`src/main/services/`):
   - `windowsSystemService.js` — Core Audio volume/mute/output device switcher, brightness, WinRT Wi-Fi/Bluetooth/Airplane radios, DND, Night Light, CPU/RAM/Battery metrics, active app detection, and clipboard history.
