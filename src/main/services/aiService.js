@@ -95,7 +95,7 @@ class AiService {
     this.current?.abort();
   }
 
-  async route(signal) {
+  async route(signal, checkOnly = false) {
     const { Ollama, OpenAI } = require('./providers');
     const s = this.storeService.getSettings();
     if (s.aiProvider !== 'cloud') {
@@ -112,7 +112,7 @@ class AiService {
       s.aiCloudModel || 'gpt-4o-mini',
       this.secureSettings.getSecret(this.secretKeyName),
     );
-    await cloud.check(signal);
+    if (checkOnly) await cloud.check(signal);
     return { adapter: cloud, provider: 'cloud' };
   }
 
@@ -136,7 +136,7 @@ class AiService {
       indeterminate: true,
     });
     try {
-      const { adapter, provider } = await this.route(signal);
+      const { adapter, provider } = await this.route(signal, mode === 'check');
       const model = adapter.model;
       if (mode === 'check') {
         this.activityService.complete(id);

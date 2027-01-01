@@ -8,6 +8,9 @@ function subscribe(channel, cb) {
 }
 
 contextBridge.exposeInMainWorld('notch', {
+  desktopAccent:()=>ipcRenderer.invoke('studio:accent'),
+  spotify:(action,value)=>ipcRenderer.invoke('spotify:command',action,value),
+  systemPage:page=>ipcRenderer.invoke('studio:system',page),
   indexFolders: clear => ipcRenderer.invoke('launcher:folders', clear),
   outputPeak:()=>ipcRenderer.invoke('media:peak'),
   monitors:()=>ipcRenderer.invoke('windows:monitors'),

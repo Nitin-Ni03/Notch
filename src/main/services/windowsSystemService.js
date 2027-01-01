@@ -168,7 +168,7 @@ class WindowsSystemService {
 
   _startClipboardWatcher() {
     try {
-      this.lastClipboardText = this.clipboard.readText() || '';
+      this.lastClipboardText = this.storeService.getSettings().clipboardCaptureEnabled===false?'':this.clipboard.readText() || '';
     } catch {
       this.lastClipboardText = '';
     }

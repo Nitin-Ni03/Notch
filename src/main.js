@@ -44,7 +44,7 @@ const { LauncherService } = require('./main/services/launcherService');
 const { AiService } = require('./main/services/aiService');
 
 // Keep transparency crisp on Windows
-app.disableHardwareAcceleration();
+if (process.argv.includes('--software-rendering')) app.disableHardwareAcceleration();
 
 const userDataDir = app.getPath('userData');
 const logger = new Logger({
@@ -176,6 +176,7 @@ const trayManager = new TrayManager({
 });
 
 app.whenReady().then(() => {
+  storeService.protectClipboard(safeStorage);
   logger.info('app', 'WinNotch 2.0 starting up', {
     electron: process.versions.electron,
     node: process.versions.node,

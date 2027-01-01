@@ -15,6 +15,8 @@ export default function AiAssistantPanel() {
   const settings = useNotchStore((s) => s.settings);
   const update = useNotchStore((s) => s.updateSettings);
   const mascot = useNotchStore((s) => s.triggerMascot);
+  const hasKey = useNotchStore((s) => s.aiStatus?.cloud?.hasApiKey);
+  const [failure, setFailure] = useState('');
   const quiet = useQuietMotion();
   const [config, configure] = useState(false);
   const [prompt, setPrompt] = useState('');
@@ -101,6 +103,7 @@ export default function AiAssistantPanel() {
 
   async function run(mode) {
     if (!api || active.current) return;
+    setFailure('');
     const request = ++version.current;
     change(mode === 'listen' ? 'listening' : 'thinking');
     setStatus(mode === 'listen' ? 'Waiting for microphone permission…' : 'Connecting…');
@@ -136,7 +139,8 @@ export default function AiAssistantPanel() {
     } catch (error) {
       if (!active.current || request !== version.current) return;
       change('');
-      setStatus(error.message);
+      setStatus('Request failed');
+      setFailure(error.message);
       setDraft('');
       mascot('error', 1600);
     }
@@ -188,6 +192,13 @@ export default function AiAssistantPanel() {
         </button>
       </div>
 
+      {failure && <div role="alert" className="nt-card text-red-300">{failure}</div>}
+      {hasKey && (settings.aiProvider !== 'cloud' || settings.localOnlyMode !== false) && (
+          <button type="button" className="nt-btn" disabled={!!phase}
+            onClick={() => update({ aiProvider: 'cloud', localOnlyMode: false })}>
+            {settings.localOnlyMode !== false ? 'Turn off Local-Only and use OpenAI' : 'Use OpenAI'}
+          </button>
+        )}
       {config ? (
         <div className="nt-card overflow-y-auto hud-scroll flex-1 space-y-3">
           <div className="grid grid-cols-2 gap-3">
@@ -294,7 +305,7 @@ export default function AiAssistantPanel() {
               <div className="nt-card h-full flex flex-col items-center justify-center gap-3">
                 <h2 className="text-lg font-semibold">How can I help?</h2>
                 <p className="text-[var(--text-dim)]">
-                  {settings.localOnlyMode ? 'Cloud access is blocked.' : 'Cloud requests require approval.'}{' '}
+                  {settings.localOnlyMode ? 'Cloud access is blocked.' : 'Select Allow once to send each cloud request.'}{' '}
                   Select context below for one message.
                 </p>
                 <div className="flex gap-2">
@@ -352,6 +363,12 @@ export default function AiAssistantPanel() {
               if (prompt.trim()) run('chat');
             }}
           >
+            <select className="nt-input w-28" aria-label="Prepare text for review" value="" disabled={!!phase}
+              onChange={e=>setPrompt((e.target.value+' '+prompt).slice(0,4000))}>
+              <option value="" disabled>Text tools</option>
+              {['Summarize this text','Correct grammar','Translate into English','Explain this code','Analyze this pasted content'].map(label=>
+                <option key={label} value={label+':'}>{label}</option>)}
+            </select>
             <input
               type="text"
               className="nt-input flex-1"

@@ -14,6 +14,7 @@ import { EXPANDED_PANELS, SURFACE_MODES } from './engine/islandStateEngine';
 import DynamicIslandShell from './components/island/DynamicIslandShell';
 import ExpandedHub from './components/island/ExpandedHub';
 
+import { palettes, ranges } from './studio';
 function hexToRgba(hex, alpha) {
   const clean = String(hex || '').replace('#', '');
   if (clean.length !== 6) return null;
@@ -38,6 +39,10 @@ export default function App() {
   const setNotificationsSnapshot = useNotchStore((s) => s.setNotificationsSnapshot);
   const disposeTimers = useNotchStore((s) => s.disposeTimers);
 
+  const [desktop,setDesktop]=React.useState(null);
+  React.useEffect(()=>{
+    if(settings.palette==='Adaptive') window.notch?.desktopAccent().then(setDesktop).catch(()=>setDesktop(null));
+  },[settings.palette]);
   // Sync theme, accent, opacity, blur, and border radius CSS variables
   useEffect(() => {
     const mode = settings.themeMode || 'auto';
@@ -46,6 +51,12 @@ export default function App() {
     document.body.dataset.accent = settings.accent || 'violet';
 
     const root = document.body;
+    root.dataset.palette=settings.palette||'';
+    root.style.setProperty('--bg-rgb',palettes[settings.palette]?.[0]||'');
+    for(const [key,[,,fallback]] of Object.entries(ranges)){
+      root.style.setProperty('--'+key,String(settings[key]??fallback));
+    }
+    root.style.setProperty('--accent-ink','');
     const op = Math.max(50, Math.min(100, Number(settings.opacity ?? 82)));
     const bl = Math.max(0, Math.min(36, Number(settings.blurIntensity ?? 24)));
     const rad = Math.max(12, Math.min(32, Number(settings.borderRadius ?? 24)));
@@ -54,16 +65,20 @@ export default function App() {
     root.style.setProperty('--notch-blur', `${bl}px`);
     root.style.setProperty('--notch-radius', `${rad}px`);
 
-    if (settings.accentHex) {
-      root.style.setProperty('--accent', settings.accentHex);
-      root.style.setProperty('--accent-soft', hexToRgba(settings.accentHex, 0.2) || 'rgba(168, 85, 247, 0.2)');
-      root.style.setProperty('--accent-glow', hexToRgba(settings.accentHex, 0.36) || 'rgba(168, 85, 247, 0.36)');
+    const accent=settings.accentHex||(settings.palette==='Adaptive'&&desktop);
+    if (accent) {
+      const [r,g,b]=accent.slice(1).match(/../g).map(x=>parseInt(x,16));
+      root.style.setProperty('--accent-ink',r*.299+g*.587+b*.114>150?'#101214':'#fff');
+      root.style.setProperty('--accent', accent);
+      root.style.setProperty('--accent-soft', hexToRgba(accent, 0.2) || 'rgba(168, 85, 247, 0.2)');
+      root.style.setProperty('--accent-glow', hexToRgba(accent, 0.36) || 'rgba(168, 85, 247, 0.36)');
     } else {
       root.style.removeProperty('--accent');
       root.style.removeProperty('--accent-soft');
       root.style.removeProperty('--accent-glow');
     }
   }, [
+    desktop, settings,
     settings.themeMode,
     settings.accent,
     settings.accentHex,
@@ -77,6 +92,7 @@ export default function App() {
   useEffect(() => {
     initialize();
     const release=useNotchStore.subscribe((s,p)=>{
+      if(s.bridge.system.charging&&p.bridge.system.charging===false)s.triggerMascot('excited',1600);
       const low=b=>b.hasBattery && !b.charging && b.batteryPct!=null && b.batteryPct<=15;
       if (!s.initialized || !p.initialized) return;
       if (s.live!==p.live && !s.assistantBusy && s.live.activities.some(a=>!p.live.activities.some(b=>a.id===b.id))) s.triggerMascot('happy',750);
@@ -136,7 +152,7 @@ export default function App() {
     }
 
     const isInputEl = (el) =>
-      Boolean(el && el.matches && el.matches('input[type="text"], input[type="number"], input[type="password"], textarea, select'));
+      Boolean(el && el.matches && el.matches('input:not([type=range]):not([type=checkbox]), textarea, select'));
 
     const onFocusIn = (e) => {
       if (isInputEl(e.target)) setFocusedInput(true);
@@ -171,7 +187,6 @@ export default function App() {
 
     return () => {
       release();
-      useNotchStore.getState().stopCamera?.();
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
       document.removeEventListener('keydown', onKeyDown);

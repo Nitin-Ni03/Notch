@@ -54,6 +54,28 @@ function registerIpcHandlers({
     },
   };
 
+  const spotify=require('./services/spotify')(secureSettings,shell);
+  ipcMain.handle('spotify:command',(_,action,value)=>spotify(action,value));
+  ipcMain.handle('studio:accent',async()=>{
+    const {nativeImage,systemPreferences}=require('electron');
+    try{
+      const file=path.join(app.getPath('appData'),'Microsoft','Windows','Themes','TranscodedWallpaper');
+      if((await fs.promises.stat(file)).size<16000000){
+        const image=nativeImage.createFromBuffer(await fs.promises.readFile(file));
+        if(!image.isEmpty()){
+          const [b,g,r]=image.resize({width:1,height:1,quality:'best'}).toBitmap();
+          return '#'+[r,g,b].map(v=>Math.round(105+v*.58).toString(16)).join('');
+        }
+      }
+    }catch{}
+    return '#'+systemPreferences.getAccentColor().slice(0,6);
+  });
+  ipcMain.handle('studio:system',(_,page)=>{
+    if(['apps-volume','powersleep','privacy-microphone','privacy-webcam','camera'].includes(page)){
+      return shell.openExternal('ms-settings:'+page);
+    }
+  });
+
   // Helper building full bridge snapshot for renderer compatibility
   const buildBridgePayload = () => {
     const sys = windowsSystemService.getState();
@@ -62,7 +84,7 @@ function registerIpcHandlers({
       media: mediaService.getState(),
       brightness: sys.brightness,
       toggles: sys.toggles,
-      system: sys.system,
+      system: {...sys.system,idleSeconds:require('electron').powerMonitor?.getSystemIdleTime?.()},
       activeApp: sys.activeApp,
     };
   };
@@ -71,7 +93,8 @@ function registerIpcHandlers({
   let lastPlaying;
   // Relay central eventBus events to renderer
   unsubscribers.push(
-    eventBus.subscribe(TOPICS.BRIDGE_POLL, ({ systemEvents }) => {
+    eventBus.subscribe(TOPICS.BRIDGE_POLL, ({ systemEvents,raw }) => {
+      windowManager.setFullscreenHidden?.(raw?.fullscreen===true&&storeService.getSettings().hideFullscreen!==false);
       const m = mediaService.getState();
       const events = { ...(systemEvents || {}) };
       if (lastTitle !== m.title && m.hasSession && m.title) {
@@ -132,7 +155,7 @@ function registerIpcHandlers({
     if (typeof expanded === 'boolean') bridgeService.setExpanded(expanded, monitor === true);
   });
   ipcMain.on('notch:mascot-tracking', (_, enabled) => typeof enabled === 'boolean' && windowManager.setMascotTracking(Boolean(enabled)));
-  ipcMain.on('notch:recenter', () => windowManager.positionTopCenter());
+  ipcMain.on('notch:recenter', () => windowManager.recenter());
   ipcMain.on('notch:quit', () => lifecycle.quit());
 
   ipcMain.handle('notch:get-initial-state', () => ({

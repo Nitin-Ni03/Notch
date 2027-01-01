@@ -101,6 +101,16 @@ class ActivityService {
   _syncJobs(system) {
     const settings = this.storeService.getSettings();
     const current = new Set();
+    const now=Date.now();
+    for(const {at,title} of settings.agenda||[]){
+      const delta=at-now;
+      if(delta>900000||delta< -60000) continue;
+      const id='meeting:'+at+':'+title;
+      current.add(id);
+      this.manager.upsert({id,type:'alert',title,
+        subtitle:delta>0?'Starts in '+Math.ceil(delta/60000)+' min':'Starting now',
+        priority:delta<120000?99:76,dismissSignature:id});
+    }
     if (settings.watchJobs) {
       for (const job of system.jobs || []) {
         const id = 'job:' + job.id;
@@ -120,6 +130,14 @@ class ActivityService {
         subtitle: 'Network traffic', metricText: '↓ ' + ActivityManager.formatSpeed(system.rx) +
           ' ↑ ' + ActivityManager.formatSpeed(system.tx), priority: 35, dismissSignature: 'traffic' });
     } else this.manager.remove('sys:net');
+    for(const [field,label] of [['cpu','CPU'],['gpu','GPU'],['ramPct','Memory']]){
+      const id='load:'+field;
+      const value=system[field];
+      if(Number.isFinite(value)&&value>=95){
+        this.manager.upsert({id,type:'alert',title:label+' under heavy load',
+          subtitle:value+'% in use',progress:value,priority:84,dismissSignature:'high'});
+      }else if(!Number.isFinite(value)||value<85)this.manager.remove(id);
+    }
     if (system.freeGb != null && system.freeGb < 5) {
       this.manager.upsert({ id: 'sys:disk', type: 'alert', title: 'Low storage',
         subtitle: system.freeGb + ' GB available', priority: 90, dismissSignature: 'low' });

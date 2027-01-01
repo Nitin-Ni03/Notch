@@ -227,7 +227,7 @@ input[type='range'].hud-range:disabled {
 .media-stage {
   padding-inline: 36px;
   gap: 36px;
-  background-image: radial-gradient(circle at 18% 50%, var(--accent-soft), transparent 44%);
+  background-image: radial-gradient(circle at 18% 50%, var(--art,var(--accent-soft)), transparent 44%);
 }
 .album-cover { box-shadow: 0 12px 32px rgba(0,0,0,.24); }
 .waveform {
@@ -279,3 +279,32 @@ body[data-theme="light"][data-accent="violet"] {
 .nt-log[data-role=user] { margin-left: 12%; background: var(--accent-soft); }
 .nt-log[data-role=assistant] { margin-right: 8%; }
 input[type=checkbox] { accent-color: var(--accent); vertical-align: middle; }
+
+/* Studio materials */
+.notch-glass[data-surface] {
+  border-width:calc(var(--edge)*1px);
+  box-shadow:var(--studio-shadow);
+  --studio-shadow:0 10px 26px rgb(0 0 0 / calc(var(--shadow)*1%)),0 0 calc(var(--glow)*1px) var(--accent-glow);
+  background-image:none;
+  transition:background-color .24s,box-shadow .2s;
+}
+.notch-specular {opacity:.42}
+[data-palette=Aurora] .notch-specular {
+  background:linear-gradient(115deg,var(--accent-soft),transparent 45%,#9187ff36);
+  background-size:180% 100%;
+  animation:aurora 14s ease-in-out alternate infinite;
+}
+@keyframes aurora {to{background-position:100% 0}}
+[data-palette=Midnight] .notch-specular {display:none}
+.studio-chip {border-radius:12px;padding:12px 0;font-size:12px;font-weight:600}
+.studio-chip[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}
+.lucide {stroke-width:var(--stroke)}
+[data-panel] :is(.nt-card,.nt-input,.nt-btn,.text-\[12px\]){font-size:calc(var(--typeSize)*1px)}
+.control-grid,.control-grid>.grid {gap:calc(var(--spacing)*1px)}
+.control-grid>*{flex-shrink:0}
+.control-grid button[aria-pressed] {animation:tile-in .24s ease-out backwards;animation-delay:calc(var(--order)*28ms)}
+@keyframes tile-in {from{opacity:0;translate:0 5px}}
+.switch-track span {transition:margin .18s,background-color .18s}
+.notch-glass button:enabled:active {scale:.96}
+.notch-glass button {transition:scale .15s,color .15s,background-color .15s}
+[data-panel=media] .album-cover img {animation:tile-in .32s ease-out}

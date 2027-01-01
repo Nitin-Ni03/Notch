@@ -1,4 +1,3 @@
-import { Indicator } from "../Interaction";
 /* ============================================================================
  * Win-Notch 2.0 — Dynamic Island Shell & Spring Geometry Engine
  *
@@ -45,6 +44,16 @@ export default function DynamicIslandShell({ children }) {
 
   const quiet = useQuietMotion();
   const transition = getSpringTransition(settings.animSpeed, quiet);
+  if(transition.type==='spring'){
+    if(settings.transitionStyle==='glide'){
+      transition.type='tween';
+      transition.duration=settings.animSpeed==='snappy'?.16:.3;
+      transition.ease=[.2,.8,.22,1];
+    }else{
+      transition.stiffness*=(settings.springPower??100)/100;
+      if(settings.bounce!=null) transition.damping=2*Math.sqrt(transition.mass*transition.stiffness)*(1-settings.bounce/100);
+    }
+  }
   const showBreath =
     surfaceMode === SURFACE_MODES.COMPACT &&
     islandState === ISLAND_STATES.IDLE &&
@@ -115,7 +124,7 @@ export default function DynamicIslandShell({ children }) {
           data-island-state={islandState}
           animate={{
             width: geometry.width + (surfaceMode===SURFACE_MODES.COMPACT ? settings.pillExtra || 0 : 0),
-            height: geometry.height,
+            height: geometry.height + (surfaceMode===SURFACE_MODES.COMPACT ? settings.extraHeight || 0 : 0),
             borderRadius: geometry.borderRadius,
           }}
           transition={transition}
@@ -124,13 +133,12 @@ export default function DynamicIslandShell({ children }) {
             boxShadow: dragOverNotch
               ? '0 0 0 2px var(--accent) inset, 0 0 28px var(--accent-glow), 0 18px 42px rgba(0,0,0,0.58)'
               : showHoverGlow
-                ? '0 0 0 1px var(--accent-soft) inset, 0 0 22px var(--accent-glow), 0 18px 44px rgba(0,0,0,0.58)'
+                ? 'inset 0 1px var(--inner-rim), var(--studio-shadow)'
                 : undefined,
           }}
           className="relative overflow-hidden notch-glass will-change-[width,height]"
         >
           {/* Specular Inner Glass Rim */}
-          <Indicator />
           <div className="absolute inset-0 notch-specular pointer-events-none rounded-[inherit] z-0" />
 
           {/* Lightweight Opacity-Only Idle Breathing Accent Edge */}

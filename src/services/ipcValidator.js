@@ -155,6 +155,7 @@ function validateSettingsPatch(patch) {
     'launchAtStartup',
     'startMinimized',
     'pinned',
+    'hideFullscreen',
     'showMascot',
     'mascotIdleDrift',
     'reducedMotion',
@@ -177,16 +178,30 @@ function validateSettingsPatch(patch) {
   if ('blurIntensity' in patch) clean.blurIntensity = clampInt(patch.blurIntensity, 0, 36, 24);
   if ('borderRadius' in patch) clean.borderRadius = clampInt(patch.borderRadius, 8, 36, 24);
   if ('autoCollapseMs' in patch) clean.autoCollapseMs = clampInt(patch.autoCollapseMs, 150, 3000, 420);
-  for (const [key,min,max,fallback] of [['sensitivity',0,100,50],['cooldown',500,4000,1200],['pillExtra',0,100,0]]) {
-    if (key in patch) clean[key] = clampInt(patch[key],min,max,fallback);
+  for(const [key,[min,max,initial]] of Object.entries({
+    edge:[0,3,1], shadow:[0,80,38], glow:[0,40,0], spacing:[4,12,8],
+    stroke:[1,3,2], typeSize:[11,14,12], extraHeight:[0,12,0],
+    springPower:[60,140,100], bounce:[0,35,14], expression:[0,100,60]
+  })) if(key in patch) clean[key]=clampInt(patch[key],min,max,initial);
+  if(patch.palette===null||patch.palette==='System')clean.palette=null;
+  if(['Obsidian','Frost','Aurora','Midnight','Platinum','Paper','Sakura','Adaptive'].includes(patch.palette)) clean.palette=patch.palette;
+  if(['spring','glide'].includes(patch.transitionStyle)) clean.transitionStyle=patch.transitionStyle;
+  if(['auto','headphones','none'].includes(patch.accessory)) clean.accessory=patch.accessory;
+  const keys=['wifi','bluetooth','airplane','dnd','nightLight'];
+  if(Array.isArray(patch.tiles)&&patch.tiles.length===keys.length&&
+    keys.every(key=>patch.tiles.some(t=>t?.key===key&&[0,1,2].includes(t.size)))){
+    clean.tiles=patch.tiles.map(({key,size})=>({key,size}));
   }
-  if (patch.gestures && typeof patch.gestures === 'object') {
-    clean.gestures = {};
-    for (const key of ['palm','fist','left','right','up','down','pinch','two','movement']) {
-      if (['controls','media','launcher','louder','quieter','prev','next','toggle','off'].includes(patch.gestures[key]))
-        clean.gestures[key] = patch.gestures[key];
-    }
+  if(Array.isArray(patch.agenda)){
+    clean.agenda=patch.agenda.slice(0,50).filter(e=>Number.isSafeInteger(e?.at)&&e.at>0&&e.at<8640000000000000&&
+      typeof e.title==='string'&&e.title.trim()).map(e=>({at:e.at,title:e.title.trim().slice(0,80)}));
   }
+  if(Array.isArray(patch.launchPins)){
+    clean.launchPins=[...new Set(patch.launchPins.filter(id=>typeof id==='string'&&id.length<=1024))].slice(0,12);
+  }
+  if ('pillExtra' in patch) clean.pillExtra = clampInt(patch.pillExtra, 0, 100, 0);
+  if(['off','media','launcher','tasks','timer','settings','ai'].includes(patch.doubleTap))clean.doubleTap=patch.doubleTap;
+  if ('notchOffsetX' in patch) clean.notchOffsetX=clampInt(patch.notchOffsetX,-8192,8192,0);
   if ('notchOffsetY' in patch) clean.notchOffsetY = clampInt(patch.notchOffsetY, -20, 200, 0);
   if ([2000, 5000, 10000, 30000].includes(patch.monitorMs)) clean.monitorMs = patch.monitorMs;
   for (const key of ['aiCloudModel', 'aiLocalModel']) {

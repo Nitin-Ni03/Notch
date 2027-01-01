@@ -1,3 +1,4 @@
+import Spotify from './Spotify';
 import Waveform from '../Waveform';
 /* ============================================================================
  * Win-Notch 2.0 — Media HUD Panel (Real WinRT GSMTC Integration)
@@ -17,6 +18,8 @@ function formatTimeMs(ms) {
 }
 
 export default function MediaPanel() {
+  const [spotify,open]=useState(false);
+  const [tint,setTint]=useState('');
   const media = useNotchStore((s) => s.bridge.media);
   const mediaSyncedAt = useNotchStore((s) => s.mediaSyncedAt);
   const mediaAction = useNotchStore((s) => s.mediaAction);
@@ -27,10 +30,10 @@ export default function MediaPanel() {
   const [tickNow, setTickNow] = useState(Date.now());
 
   useEffect(() => {
-    if (!media.hasSession || !media.isPlaying) return;
+    if (spotify || !media.hasSession || !media.isPlaying) return;
     const iv = setInterval(() => setTickNow(Date.now()), 250);
     return () => clearInterval(iv);
-  }, [media.hasSession, media.isPlaying]);
+  }, [spotify, media.hasSession, media.isPlaying]);
 
   const durationMs = media.durationMs || 0;
   let posMs = media.positionMs || 0;
@@ -40,12 +43,20 @@ export default function MediaPanel() {
   const sliderVal = draggingSlider ? scrubValue : durationMs > 0 ? Math.round((posMs / durationMs) * 1000) : 0;
   const pct = (sliderVal / 1000) * 100;
 
+  if(spotify)return <Spotify back={()=>open(false)}/>;
   return (
-    <div className="media-stage h-full flex items-center gap-5 p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
+    <div style={{'--art':tint||'var(--accent-soft)'}} className="media-stage h-full flex items-center gap-5 p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)]">
       {/* Album Artwork */}
       <div className="album-cover w-44 h-44 rounded-2xl overflow-hidden bg-white/5 border border-[var(--border)] flex items-center justify-center shrink-0 shadow-lg">
         {media.hasSession && media.thumbnail ? (
-          <img src={media.thumbnail} alt="" className="w-full h-full object-cover" />
+          <img key={media.title} onLoad={e=>{
+            const canvas=document.createElement('canvas');
+            canvas.width=canvas.height=1;
+            const ctx=canvas.getContext('2d');
+            ctx.drawImage(e.target,0,0,1,1);
+            const [r,g,b]=ctx.getImageData(0,0,1,1).data;
+            setTint('rgba('+[r,g,b].join(',')+',.48)');
+          }} src={media.thumbnail} alt="" className="w-full h-full object-cover" />
         ) : (
           <div className="flex flex-col items-center gap-2 text-[var(--text-muted)]">
             <Music2 className="w-10 h-10 opacity-70" />
@@ -67,6 +78,7 @@ export default function MediaPanel() {
               <option value="">Follow Windows</option>
               {media.sources.map(id => <option key={id} value={id}>{id}</option>)}
             </select>}
+            <button className="nt-btn" onClick={()=>open(true)}>Spotify</button>
             <Waveform />
           </div>
 

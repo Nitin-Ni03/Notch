@@ -18,7 +18,12 @@ class ChatProvider {
       throw new Error('Connection failed. Check the provider and network.');
     });
     if (!response.ok) {
-      await response.body?.cancel();
+      const code = await response.json().then(data => data?.error?.code).catch(() => null);
+      if (code === 'insufficient_quota') throw new Error('OpenAI quota exhausted. Check API billing and project limits.');
+      if (response.status === 401) throw new Error('API key rejected. Save a valid key in Settings > Privacy.');
+      if (response.status === 403) throw new Error('Access denied. Check API key permissions and model access.');
+      if (response.status === 404) throw new Error('Model unavailable. Check the model name and access.');
+      if (response.status === 429) throw new Error('Request limit reached. Retry later or check API quota.');
       throw new Error('Provider HTTP ' + response.status + '. Check credentials, model and tool support.');
     }
     return response;

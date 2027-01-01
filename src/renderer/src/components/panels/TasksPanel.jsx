@@ -6,7 +6,34 @@ import React, { useState } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { useNotchStore } from '../../store/useNotchStore';
 
+function Agenda({close}){
+  const agenda=useNotchStore(s=>s.settings.agenda)||[]
+  const save=useNotchStore(s=>s.updateSettings)
+  return <section className="h-full overflow-auto text-xs space-y-2">
+    <button className="nt-btn" onClick={close}>Back to tasks</button>
+    <p>Local calendar &middot; Events appear in Live 15 minutes before they start.</p>
+    <form className="flex gap-2" onSubmit={e=>{
+      e.preventDefault()
+      const form=e.currentTarget
+      const at=new Date(form.elements.when.value).getTime()
+      const title=form.elements.eventName.value.trim()
+      if(!title||!Number.isFinite(at))return
+      save({agenda:[...agenda,{title,at}].sort((a,b)=>a.at-b.at)})
+      form.reset()
+    }}>
+      <input className="nt-input flex-1" required name="eventName" maxLength={80} placeholder="Event name"/>
+      <input className="nt-input" required name="when" aria-label="Start time" type="datetime-local"/>
+      <button disabled={agenda.length>=50} className="nt-btn">Add event</button>
+    </form>
+    {agenda.map(({title,at},i)=><div className="nt-card flex items-center gap-2" key={i}>
+      <time>{new Date(at).toLocaleString()}</time><strong className="flex-1 truncate">{title}</strong>
+      <button className="nt-btn" onClick={()=>save({agenda:agenda.filter((_,j)=>j!==i)})}>Remove</button>
+    </div>)}
+  </section>
+}
+
 export default function TasksPanel() {
+  const [calendar,show]=useState(false);
   const tasks = useNotchStore((s) => s.tasks);
   const addTask = useNotchStore((s) => s.addTask);
   const toggleTask = useNotchStore((s) => s.toggleTask);
@@ -17,6 +44,7 @@ export default function TasksPanel() {
   const [highPriority, setHighPriority] = useState(false);
   const [filter, setFilter] = useState('all');
 
+  if(calendar)return <Agenda close={()=>show(false)}/>;
   const remaining = tasks.filter((t) => !t.done).length;
   const filtered = tasks.filter((t) => {
     if (filter === 'active') return !t.done;
@@ -62,6 +90,7 @@ export default function TasksPanel() {
           <Plus className="w-3.5 h-3.5" />
           Add
         </button>
+        <button type="button" className="nt-btn" onClick={()=>show(true)}>Calendar</button>
       </form>
 
       <div className="flex items-center justify-between gap-2">

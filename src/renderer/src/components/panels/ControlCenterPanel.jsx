@@ -6,6 +6,7 @@
  * and integrated Media widget.
  * ========================================================================== */
 
+import Camera from './Camera';
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -61,6 +62,8 @@ const TOGGLE_DEFS = [
 ];
 
 export default function ControlCenterPanel() {
+  const layout=useNotchStore(s=>s.settings.tiles);
+  const tiles=layout?layout.filter(t=>t.size).map(t=>({...TOGGLE_DEFS.find(d=>d.key===t.key),size:t.size})):TOGGLE_DEFS;
   const bridge = useNotchStore((s) => s.bridge);
   const toggleBusy = useNotchStore((s) => s.toggleBusy);
   const toggleSystemControl = useNotchStore((s) => s.toggleSystemControl);
@@ -85,6 +88,8 @@ export default function ControlCenterPanel() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, [audioMenuOpen]);
 
+  const [camera,setCamera]=useState(false)
+  if(camera)return <Camera close={()=>setCamera(false)}/>
   const tg = bridge.toggles || {};
   const audio = bridge.audio || {};
   const bright = bridge.brightness || {};
@@ -93,16 +98,16 @@ export default function ControlCenterPanel() {
   const activeDev = devices.find((d) => d.isDefault || d.id === audio.activeDeviceId);
 
   return (
-    <div className="h-full flex flex-col gap-2.5">
+    <div className="control-grid h-full flex flex-col gap-2.5 overflow-y-auto">
       {/* Row 1: Glassmorphic System Toggle Tiles */}
-      <div className="grid grid-cols-5 gap-2">
-        {TOGGLE_DEFS.map((item) => {
+      <div className="grid gap-2" style={{gridTemplateColumns:tiles.map(t=>(t.size||1)+"fr").join(" ")}}>
+        {tiles.map((item,index) => {
           const Icon = item.icon;
           const isOn = Boolean(tg[item.key]);
           const isBusy = Boolean(toggleBusy[item.key]);
           return (
             <motion.button
-              key={item.key}
+              key={item.key} style={{'--order':index}}
               type="button"
               whileHover={{ scale: 1.02, y: -1 }}
               whileTap={{ scale: 0.96 }}
@@ -111,7 +116,7 @@ export default function ControlCenterPanel() {
               disabled={!window.notch || isBusy || tg[item.key + 'Available'] === false}
               className={`relative overflow-hidden flex flex-col items-start justify-between gap-2.5 p-2.5 rounded-2xl border text-left transition-colors ${
                 isOn
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] shadow-[0_0_16px_var(--accent-glow)]'
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]'
                   : 'bg-[var(--surface)] border-[var(--border)] hover:bg-[var(--surface-hover)]'
               } ${isBusy ? 'opacity-70' : ''}`}
             >
@@ -208,7 +213,7 @@ export default function ControlCenterPanel() {
       </div>
 
       {/* Row 3: Audio Output Selector + Mini Media Widget */}
-      <div className="grid grid-cols-2 gap-2.5 flex-1 min-h-0">
+      <div className="grid grid-cols-2 gap-2.5 flex-1 min-h-[74px]">
         <div ref={dropdownRef} className="relative flex flex-col">
           <button
             type="button"
@@ -283,7 +288,7 @@ export default function ControlCenterPanel() {
               {media.hasSession && media.title ? media.title : 'No media playing'}
             </div>
             <div className="text-[10.5px] text-[var(--text-muted)] truncate">
-              {media.hasSession ? media.artist || media.appName || (media.isPlaying ? 'Playing' : 'Paused') : 'Open Media HUD'}
+              {media.hasSession ? media.artist || media.appName || (media.isPlaying ? 'Playing' : 'Paused') : 'Open player'}
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -316,6 +321,11 @@ export default function ControlCenterPanel() {
             </button>
           </div>
         </div>
+      </div>
+    <div className="flex gap-1 flex-wrap" aria-label="Open Windows Settings">
+        <button className="nt-btn" onClick={()=>setCamera(true)}>Webcam preview</button>
+        {Object.entries({'apps-volume':'Volume mixer',powersleep:'Power mode','privacy-microphone':'Mic privacy','privacy-webcam':'Camera privacy'}).map(([page,label])=>
+          <button key={page} className="nt-btn" title="Open Windows Settings" onClick={()=>window.notch.systemPage(page)}>{label} &#8599;</button>)}
       </div>
     </div>
   );

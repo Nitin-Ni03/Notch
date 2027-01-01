@@ -249,6 +249,24 @@ public static class WinNotchAudio
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Area { public int left,top,right,bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DisplayInfo { public int size; public Area bounds,work; public int flags; }
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd,out Area area);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd,int flags);
+    [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr h,ref DisplayInfo info);
+    [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
+    public static bool Fullscreen(){
+        IntPtr h=GetForegroundWindow();
+        Area a;
+        DisplayInfo d=new DisplayInfo();
+        d.size=Marshal.SizeOf(d);
+        if(h==IntPtr.Zero || h==GetShellWindow() || !GetWindowRect(h,out a) ||
+           !GetMonitorInfo(MonitorFromWindow(h,2),ref d))return false;
+        return a.left==d.bounds.left && a.top==d.bounds.top && a.right==d.bounds.right && a.bottom==d.bounds.bottom;
+    }
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
 
@@ -935,6 +953,7 @@ function Get-SystemMetrics {
             $netName = $nic.Name
         } else { $script:NetworkSample = $null }
     } catch {}
+    $cpuTemp = $null
     $gpu = $null
     $temp = $null
     if ($req.detail) {
@@ -945,9 +964,23 @@ function Get-SystemMetrics {
             if ($null -ne $engines) { $gpu = [Math]::Min(100.0,[double](($engines | Measure-Object -Maximum).Maximum)) }
         } catch {}
         try {
-            $sensor = Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -ErrorAction Stop |
+            $sensors = Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -ErrorAction Stop
+            $cpuSensor = $sensors | Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -in @('CPU Package','Core Average','Core (Tctl/Tdie)') } | Select-Object -First 1
+            if ($null -ne $cpuSensor.Value) { $cpuTemp = [Math]::Round($cpuSensor.Value,1) }
+            $sensor = $sensors |
                 Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -eq 'GPU Core' } | Select-Object -First 1
             if ($null -ne $sensor.Value) { $temp = [Math]::Round($sensor.Value,1) }
+        } catch {}
+    }
+    if ($req.detail -and $hasBattery -and (!$script:nextBatteryHealth -or (Get-Date) -gt $script:nextBatteryHealth)) {
+        $script:nextBatteryHealth = (Get-Date).AddMinutes(15)
+        $script:batteryHealth = $null
+        try {
+            $design = Get-CimInstance -Namespace root/wmi -ClassName BatteryStaticData -ErrorAction Stop | Select-Object -First 1
+            $full = Get-CimInstance -Namespace root/wmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop | Where-Object InstanceName -eq $design.InstanceName | Select-Object -First 1
+            if ($design.DesignedCapacity -gt 0 -and $full.FullChargedCapacity -gt 0) {
+                $script:batteryHealth = [Math]::Round(100.0 * $full.FullChargedCapacity / $design.DesignedCapacity)
+            }
         } catch {}
     }
     $jobs = @()
@@ -969,7 +1002,7 @@ function Get-SystemMetrics {
         } catch {}
     }
     return @{
-        diskPct = $diskPct; freeGb = $freeGb; gpu = $gpu; gpuTemp = $temp
+        diskPct = $diskPct; freeGb = $freeGb; gpu = $gpu; gpuTemp = $temp; cpuTemp = $cpuTemp; health = $script:batteryHealth
         rx = $rx; tx = $tx; jobs = $jobs
         cpu         = $cpu
         ramPct      = $ramPct
@@ -1241,6 +1274,7 @@ while ($running) {
             if ($includeBrightness) { $resp.brightness = Get-BrightnessState }
             if ($includeMetrics) { $resp.system = Get-SystemMetrics }
             if ($includeToggles) { $resp.toggles = Get-QuickToggleStates }
+            if ($script:AudioAvailable) { try { $resp.fullscreen = [WinNotchAudio]::Fullscreen() } catch {} }
             if ($includeApp) {
                 $fg = Get-ForegroundAppInfo
                 if ($fg) { $resp.activeApp = $fg }

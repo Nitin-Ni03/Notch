@@ -24,6 +24,53 @@ import {
 import { useNotchStore } from '../../store/useNotchStore';
 import MascotEyes from '../mascot/MascotEyes';
 
+import { palettes, ranges, preset } from '../../studio';
+
+function Studio({settings,update}) {
+  const [error,setError]=React.useState('')
+  const snapshot=()=>preset({...settings,palette:settings.palette||'System'})
+  function download(){
+    const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot(),null,2)],{type:'application/json'}))
+    const link=document.createElement('a')
+    link.href=url
+    link.download='WinNotch.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
+  return <section className="space-y-2 pb-3">
+    <div className="grid grid-cols-4 gap-2">
+      {Object.entries(palettes).map(([palette,[rgb,accentHex,opacity,light]])=>
+        <button key={palette} className="studio-chip" aria-pressed={settings.palette===palette}
+          style={{background:'rgb('+rgb+')',color:accentHex||'white'}}
+          onClick={()=>update({palette,accentHex,opacity,themeMode:light?'light':'dark'})}>
+          {palette}
+        </button>)}
+    </div>
+    <div className="flex items-center gap-2">
+      <button className="nt-btn" onClick={download}>Save preset</button>
+      <input type="file" aria-label="Import preset" className="text-xs min-w-0" accept=".json" onChange={async e=>{
+        const file=e.target.files[0]
+        e.target.value=''
+        if(!file)return
+        try{
+          if(file.size>8192)throw Error()
+          await update(preset(JSON.parse(await file.text())))
+          setError('')
+        }catch{setError('Choose a valid WinNotch preset under 8 KB.')}
+      }}/>
+    </div>
+    {error&&<small role="alert">{error}</small>}
+    <details><summary className="text-xs cursor-pointer">Geometry, motion and mascot</summary>
+      {Object.entries(ranges).map(([key,[min,max,initial]],i)=>
+        <SliderRow key={key} label={['Border','Shadow','Glow','Tile spacing','Icon weight','Text size','Extra width','Extra height','Spring strength','Bounce','Expression'][i]}
+          min={min} max={max} value={settings[key]??initial} valueText={settings[key]??initial} onChange={v=>update({[key]:v})}/>)}
+      {Object.entries({transitionStyle:['spring','glide'],accessory:['auto','headphones','none']}).map(([key,items])=>
+        <SegRow key={key} label={key==='accessory'?'Headset':'Transition'} value={settings[key]||items[0]}
+          options={items.map(id=>({id,label:id}))} onChange={v=>update({[key]:v})}/>)}
+    </details>
+  </section>
+}
+
 const NAV_SECTIONS = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'animation', label: 'Animation', icon: Sparkles },
@@ -136,7 +183,7 @@ export default function SettingsPanel() {
 
   const handleSaveApiKey = async (e) => {
     e.preventDefault();
-    const res = await window.notch?.setAiSecret('ai_cloud_api_key', apiKeyInput);
+    const res = await window.notch?.setAiSecret('ai_cloud_api_key', apiKeyInput.trim());
     if (res?.status) useNotchStore.setState({ aiStatus: res.status });
     setApiKeyInput('');
     setSecretMsg(res?.ok ? 'Encrypted and stored via Windows DPAPI.' : res?.error || 'Could not store key.');
@@ -189,6 +236,7 @@ export default function SettingsPanel() {
         <h2 className="text-base font-semibold tracking-tight">{NAV_SECTIONS.find(item => item.id === section)?.label}</h2>
         {section === 'appearance' && (
           <>
+            <Studio settings={settings} update={updateSettings} />
             <Interaction />
             <SegRow
               label="Theme Mode"
@@ -198,7 +246,7 @@ export default function SettingsPanel() {
                 { id: 'dark', label: 'Dark' },
                 { id: 'light', label: 'Light' },
               ]}
-              onChange={(themeMode) => updateSettings({ themeMode })}
+              onChange={(themeMode) => updateSettings({ themeMode,palette:null,accentHex:null })}
             />
 
             <div className="flex items-center justify-between gap-3 py-1.5">
@@ -210,7 +258,7 @@ export default function SettingsPanel() {
                     <button
                       key={a.id}
                       type="button"
-                      onClick={() => updateSettings({ accent: a.id, accentHex: null })}
+                      onClick={() => updateSettings({ accent: a.id, accentHex: null,...(settings.palette==='Adaptive'?{palette:null}:{}) })}
                       title={a.label}
                       style={{ background: a.hex }}
                       className={`w-4 h-4 rounded-full border-2 transition-transform ${
@@ -588,7 +636,7 @@ export default function SettingsPanel() {
               <div className="flex items-center justify-between text-[11px]">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text)]">
                   <Lock className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  Encrypted Cloud API Credential (DPAPI)
+                  OpenAI API key (encrypted)
                 </span>
                 <span className="text-[var(--text-muted)]">
                   {aiStatus?.cloud?.hasApiKey ? `Saved (${aiStatus.cloud.maskedPreview})` : 'Not configured'}
@@ -618,6 +666,14 @@ export default function SettingsPanel() {
                   </button>
                 )}
               </div>
+              {aiStatus?.cloud?.hasApiKey && (settings.aiProvider !== 'cloud' || settings.localOnlyMode !== false) && (
+          <button type="button" className="nt-btn"
+            onClick={() => updateSettings({ aiProvider: 'cloud', localOnlyMode: false })}>
+            {settings.localOnlyMode !== false ? 'Turn off Local-Only and use OpenAI' : 'Use OpenAI'}
+          </button>
+        )}
+              {settings.aiProvider === 'cloud' && settings.localOnlyMode === false && aiStatus?.cloud?.hasApiKey &&
+                <span>OpenAI selected. Approve each question with Allow once.</span>}
               {secretMsg && <div className="text-[10px] text-emerald-400">{secretMsg}</div>}
             </form>
           </>

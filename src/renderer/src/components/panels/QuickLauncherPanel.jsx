@@ -42,6 +42,8 @@ function KindIcon({ kind }) {
 }
 
 export default function QuickLauncherPanel() {
+  const pins=useNotchStore(s=>s.settings.launchPins)
+  const update=useNotchStore(s=>s.updateSettings)
   const collapseIsland = useNotchStore((s) => s.collapseIsland);
   const triggerMascot = useNotchStore((s) => s.triggerMascot);
 
@@ -70,7 +72,17 @@ export default function QuickLauncherPanel() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query]);
+  }, [query,pins]);
+
+  const selected=results[selectedIdx]
+  const pin=selected?.kind==='url'?selected.value:selected?.kind==='app'?selected.id:null
+  const pinned=pins?.includes(pin)
+  function togglePin(){
+    const next=pinned?pins.filter(v=>v!==pin):[pin,...(pins||[])]
+    if(next.length>12)return setStatus('Unpin an item first (12 maximum)')
+    update({launchPins:next})
+    setStatus(pinned?'Unpinned':'Pinned to launcher')
+  }
 
   const executeItem = async (item) => {
     if (!item) return;
@@ -160,6 +172,7 @@ export default function QuickLauncherPanel() {
         <button className="nt-btn" disabled={!window.notch} onClick={() => folders(false)}>Select folders</button>
         <button className="nt-btn" disabled={!window.notch} onClick={() => folders(true)}>Forget</button>
         <button className="nt-btn" disabled={!window.notch || !query.trim()} onClick={thinking ? () => window.notch.cancelAi() : naturalSearch}>{thinking ? 'Cancel' : 'AI search'}</button>
+        {pin&&<button className="nt-btn" onClick={togglePin} title={selected.title}>{pinned?'Unpin':'Pin'}</button>}
         <span className="truncate" role="status">{status || 'Ctrl + Enter to interpret a request'}</span>
       </div>
       {/* Results List */}
@@ -173,7 +186,7 @@ export default function QuickLauncherPanel() {
             const selected = idx === selectedIdx;
             return (
               <button
-                key={item.id}
+                key={item.kind==='url'?item.value:item.id}
                 type="button"
                 onMouseEnter={() => setSelectedIdx(idx)}
                 onClick={() => executeItem(item)}

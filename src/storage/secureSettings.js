@@ -124,8 +124,12 @@ class SecureSettingsService {
   deleteSecret(keyName) {
     const key = String(keyName || '').trim();
     if (key in this.secrets) {
+      const previous=this.secrets[key];
       delete this.secrets[key];
-      this._save();
+      if(!this._save()){
+        this.secrets[key]=previous;
+        return {ok:false};
+      }
     }
     return { ok: true };
   }

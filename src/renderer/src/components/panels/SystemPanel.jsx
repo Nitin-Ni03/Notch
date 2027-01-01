@@ -19,6 +19,18 @@ import { EXPANDED_PANELS } from '../../engine/islandStateEngine';
 
 const MINI_CIRC = 2 * Math.PI * 18;
 
+function Trend({value,color}){
+  const [values,set]=useState([])
+  React.useEffect(()=>{
+    if(Number.isFinite(value))set(prev=>[...prev.slice(-23),value])
+  },[value])
+  if(values.length<2)return null
+  return <svg aria-hidden="true" className="ml-auto w-16 h-6" viewBox="0 0 69 26">
+    <polyline fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round"
+      points={values.map((v,i)=>((24-values.length+i)*3)+','+(25-v*.24)).join(' ')}/>
+  </svg>
+}
+
 function RingGauge({ value, label, sublabel, color }) {
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
   const offset = MINI_CIRC * (1 - pct / 100);
@@ -43,6 +55,7 @@ function RingGauge({ value, label, sublabel, color }) {
         <div className="text-[16px] font-bold text-[var(--text)] tabular leading-tight">{label}</div>
         <div className="text-[10.5px] text-[var(--text-dim)] truncate mt-0.5">{sublabel}</div>
       </div>
+      <Trend value={value} color={color}/>
     </div>
   );
 }
@@ -111,7 +124,7 @@ export default function SystemPanel() {
         <div className="nt-card">↓ {speed(sys.rx)}　↑ {speed(sys.tx)}</div>
       </div>
       <div className="grid grid-cols-3 gap-2.5">
-        <RingGauge value={sys.cpu} label={measure(sys.cpu,'%')} sublabel="CPU Load" color={cpuColor} />
+        <RingGauge value={sys.cpu} label={measure(sys.cpu,'%')} sublabel={'CPU / '+measure(sys.cpuTemp,'\u00b0C')} color={cpuColor} />
         <RingGauge
           value={sys.ramPct}
           label={measure(sys.ramPct,'%')}
@@ -121,7 +134,7 @@ export default function SystemPanel() {
         <RingGauge
           value={sys.hasBattery ? sys.batteryPct : 0}
           label={sys.hasBattery ? `${sys.batteryPct}%` : '—'}
-          sublabel={batSub}
+          sublabel={batSub+(sys.health!=null?' / '+sys.health+'% health':'')}
           color={batColor}
         />
       </div>

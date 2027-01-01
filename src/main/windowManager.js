@@ -85,20 +85,24 @@ class WindowManager {
     this.mainWindow.setIgnoreMouseEvents(true, { forward: true });
 
     const contents = this.mainWindow.webContents;
-    const { dialog } = require('electron');
-    contents.session.setPermissionCheckHandler((wc, permission, origin, details) =>
-      wc === contents && permission === 'media' && details.mediaType === 'video');
-    contents.session.setPermissionRequestHandler(async (wc,permission,respond,details)=>{
-      if(wc !== contents || permission !== 'media' || !details.isMainFrame ||
-          details.mediaTypes?.length !== 1 || details.mediaTypes[0] !== 'video') return respond(false);
-      try {
-        const {response}=await dialog.showMessageBox(this.mainWindow,{
-          type:'question',message:'Allow hand controls to use the camera?',
-          detail:'Local processing only. Use the red Stop button on the island to end this session.',
-          buttons:['Cancel','Allow camera'],defaultId:0,cancelId:0
-        });
-        respond(response===1 && !wc.isDestroyed());
-      } catch { respond(false); }
+    contents.session.setPermissionCheckHandler(() => false);
+    contents.session.setPermissionRequestHandler((wc,permission,respond,details)=>{
+      if(wc!==contents||permission!=='media'||!details.isMainFrame||
+         details.mediaTypes?.length!==1||details.mediaTypes[0]!=='video')return respond(false);
+      require('electron').dialog.showMessageBox(this.mainWindow,{
+        type:'question',buttons:['Cancel','Allow camera'],defaultId:0,cancelId:0,
+        message:'Show a local webcam preview in WinNotch?',
+        detail:'Video stops when you close the preview or leave Controls. Audio stays off.'
+      }).then(({response})=>respond(response===1&&!wc.isDestroyed()),()=>respond(false));
+    });
+    contents.on('context-menu',(_,params)=>{
+      if(params.isEditable)return;
+      const {Menu}=require('electron');
+      const items=['controls','media','tasks','timer','launcher','settings'].map(payload=>({
+        label:payload[0].toUpperCase()+payload.slice(1),
+        click:()=>this.eventBus.publish(TOPICS.ISLAND_COMMAND,{type:'open-tab',payload})
+      }));
+      Menu.buildFromTemplate([...items,{label:'Re-center',click:()=>this.recenter()}]).popup({window:this.mainWindow});
     });
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event) => event.preventDefault());
@@ -138,21 +142,11 @@ class WindowManager {
       this.logger.error('window', `Renderer failed to load (${code}): ${desc}`);
     });
 
-    contents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
+    contents.on('console-message', ({ level, lineNumber }) => {
       if (level !== 'warning' && level !== 'error') return;
       // Only log fixed descriptions. Console text and full URLs can contain private data.
-      const vision = sourceId?.endsWith('/vision/vision_wasm_internal.js');
-      const meta = { source: vision ? 'MediaPipe' : 'renderer', line: lineNumber };
-      if (vision && message.trim() === 'INFO: Created TensorFlow Lite XNNPACK delegate for CPU.') {
-        this.logger.info('renderer', 'TensorFlow Lite CPU backend initialized', meta);
-        return;
-      }
-      let summary = 'Renderer diagnostic';
-      if (vision && level === 'warning') {
-        if (message.includes('OpenGL error checking is disabled')) summary = 'OpenGL error checking disabled';
-        else if (message.includes('Disabling support for feedback tensors')) summary = 'Model feedback tensors disabled';
-        else if (message.includes('NORM_RECT without IMAGE_DIMENSIONS')) summary = 'Landmark projection assumes a square region';
-      }
+      const meta = { source: 'renderer', line: lineNumber };
+      const summary = 'Renderer diagnostic';
       const method = level === 'warning' ? 'warn' : 'error';
       this.logger[method]('renderer', summary, meta);
     });
@@ -202,12 +196,28 @@ class WindowManager {
     }));
   }
 
+  setFullscreenHidden(hidden){
+    const win=this.mainWindow;
+    if(!win||win.isDestroyed()||hidden===Boolean(this.fullscreenHidden))return;
+    this.fullscreenHidden=hidden;
+    if(hidden)win.hide();
+    else win.showInactive();
+  }
+
+  recenter(){
+    const settings=this.storeService.updateSettings({notchOffsetX:0,notchOffsetY:0});
+    this.eventBus.publish(TOPICS.SETTINGS_UPDATED,settings);
+    this.eventBus.publish(TOPICS.ISLAND_COMMAND,{type:'settings-updated',payload:settings});
+  }
+
   positionTopCenter() {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     const settings = this.storeService.getSettings();
     const display = this.resolveTargetDisplay();
     const bounds = display.bounds;
-    const x = Math.round(bounds.x + (bounds.width - WINDOW_WIDTH) / 2);
+    const limit=Math.max(0,(bounds.width-WINDOW_WIDTH)/2);
+    const offset=Math.max(-limit,Math.min(limit,Number(settings.notchOffsetX)||0));
+    const x = Math.round(bounds.x + (bounds.width - WINDOW_WIDTH) / 2 + offset);
     const y = Math.round(bounds.y + (Number(settings.notchOffsetY) || 0));
     this.mainWindow.setBounds({ x, y, width: WINDOW_WIDTH, height: WINDOW_HEIGHT }, false);
   }

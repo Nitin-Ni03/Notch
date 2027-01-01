@@ -48,6 +48,7 @@ class LauncherService {
     this.logger = logger;
 
     this.files = new Map();
+    this.recentFiles=[];
     this.roots = [];
     this.appsIndex = [];
     this.appsById = new Map();
@@ -77,6 +78,7 @@ class LauncherService {
     }
     this.roots = roots;
     this.files = files;
+    this.recentFiles=[];
     return files.size;
   }
 
@@ -186,13 +188,15 @@ class LauncherService {
 
     if (!q) {
       const recentIds = new Set((data.launcher?.recentApps || []).map((r) => r.id));
-      const recents = [...recentIds].map(id => this.appsById.get(id)).filter(Boolean).slice(0, 4);
+      const recents = [...this.recentFiles,...recentIds].map(id => this.appsById.get(id)||this.files.get(id)).filter(Boolean).slice(0, 4);
       const defaults = BUILTIN_ITEMS.slice(0, 8);
-      const merged = [...recents];
+      const pins=(data.settings?.launchPins||[]).map(id=>this.appsById.get(id)||
+        (/^https?:\/\/\S+$/i.test(id)?{kind:'url',id:'url:open',value:id,title:id,subtitle:'Pinned website',category:'Web'}:null)).filter(Boolean);
+      const merged = [...pins,...recents.filter(item=>!pins.some(p=>p.id===item.id))];
       for (const item of defaults) {
         if (!merged.some((m) => m.id === item.id)) merged.push(item);
       }
-      return merged.slice(0, 10);
+      return merged.slice(0, 14);
     }
 
     const scored = [];
@@ -225,6 +229,7 @@ class LauncherService {
       const real = await fs.promises.realpath(entry.filePath).catch(() => null);
       if (!real || real !== entry.filePath) return { ok: false, error: 'File moved or unavailable' };
       const error = await this.shellApi.openPath(real);
+      if(!error)this.recentFiles=[id,...this.recentFiles.filter(key=>key!==id)].slice(0,4);
       return { ok: !error, error };
     }
 

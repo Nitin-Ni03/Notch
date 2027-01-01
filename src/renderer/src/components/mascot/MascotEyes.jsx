@@ -28,14 +28,14 @@ export function resolveMascotState({
   if (blinking) return 'blinking';
   if (activePanel === 'ai') return 'idle';
   if (hovering || cursorNear) return 'following_cursor';
-  if (isPlaying) return 'listening';
+  if (isPlaying) return 'dancing';
   if (muted) return 'sleeping';
   if (volume >= 100) return 'happy';
   return 'idle';
 }
 
 export default function MascotEyes({ mini = false, forcedState = null, onClick }) {
-  const showMascot = useNotchStore((s) => s.settings.showMascot);
+  const showMascot = useNotchStore(s => s.settings.showMascot&&!(s.timer.running&&s.timer.mode==='countdown'));
   const mascotStyle = useNotchStore((s) => s.settings.mascotStyle || 'classic');
   const mascotPreset = useNotchStore((s) => s.settings.mascotPreset || 'playful');
   const mascotIdleDrift = useNotchStore((s) => s.settings.mascotIdleDrift !== false);
@@ -136,8 +136,14 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
   }, [showMascot, reducedMotion, forcedState, dnd, mascotPreset]);
 
   const alert=useNotchStore(s=>Boolean(s.transientNotification));
-  if (!showMascot && !forcedState) return null;
-  const expr = forcedState || (!tempExpr && alert && !dnd && 'happy') || resolveMascotState({
+
+  const low=useNotchStore(s=>s.bridge.system.hasBattery&&!s.bridge.system.charging&&s.bridge.system.batteryPct<=20);
+  const bored=useNotchStore(s=>s.bridge.system.idleSeconds>=60)
+  const idle=useNotchStore(s=>s.bridge.system.idleSeconds>=180);
+  const accessory=useNotchStore(s=>s.settings.accessory);
+  const intensity=useNotchStore(s=>(s.settings.expression??60)/100);
+  if (!showMascot) return null;
+  const reaction = forcedState || (!tempExpr&&!hovering&&!cursorNear&&(low||idle)&&!isPlaying&&"sleeping") || (!tempExpr && alert && !dnd && 'happy') || resolveMascotState({
     tempExpr,
     dnd,
     hovering,
@@ -149,10 +155,11 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
     blinking: isBlinking,
   });
 
+  const expr=reaction==='idle'&&bored?'bored':reaction==='idle'&&activePanel==='tasks'&&surfaceMode==='expanded'?'focused':reaction
   const isCyber = mascotStyle === 'cyber';
   const isRound = mascotStyle === 'round';
   const eyeW = isRound ? 7.4 : isCyber ? 7.8 : 6.2;
-  const eyeH = isRound ? 7.4 : isCyber ? 5.8 : 9.2;
+  const eyeH = ({bored:3,focused:5,annoyed:4,relaxed:5,surprised:13,excited:12}[expr])||(isRound ? 7.4 : isCyber ? 5.8 : 9.2);
   const eyeRx = isRound ? 3.7 : isCyber ? 1.8 : 3.1;
 
   const eyeColor = expr === 'error'
@@ -170,24 +177,36 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
       className={`${mini ? 'w-8 h-[18px]' : 'w-[44px] h-[21px]'} overflow-visible shrink-0 text-[var(--text)] ${onClick ? 'cursor-pointer' : ''}`}
       animate={
         reducedMotion
-          ? { scale: 1, y: 0 }
+          ? { scale: 1, y: 0, rotate:0 }
+          : isPlaying && expr==='dancing'
+            ? { y:[0,-3*intensity,0],rotate:[-3*intensity,3*intensity,-3*intensity] }
           : expr === 'listening'
             ? { y: [0, -1, 0], scale: 1.03 }
             : expr === 'speaking'
               ? { scale: [1, 1.06, 0.99, 1.04, 1] }
               : expr === 'happy'
-                ? { y: -1, scale: 1.08 }
+                ? { y: -1, scale: 1+.14*intensity }
                 : expr === 'error'
                   ? { x: [0, -1.8, 1.8, -1, 0] }
-                  : { y: 0, scale: 1, x: 0 }
+                  : { y: 0, scale: 1, x: 0, rotate:0 }
       }
       transition={
-        expr === 'listening' || expr === 'speaking'
+        expr === 'dancing' || expr === 'listening' || expr === 'speaking'
           ? { repeat: reducedMotion ? 0 : Infinity, duration: expr === 'listening' ? 1.25 : 0.75, ease: 'easeInOut' }
           : { type: 'spring', stiffness: 420, damping: 26 }
       }
       aria-hidden={!onClick}
     >
+      {(accessory==='headphones'||(isPlaying&&accessory!=='none'))&&
+        <g fill="var(--accent)">
+          <path d="M5 14 C5 -6 51 -6 51 14" fill="none" stroke="currentColor" strokeWidth="2.5"/>
+          <rect x="2" y="10" width="7" height="13" rx="3.5"/>
+          <rect x="47" y="10" width="7" height="13" rx="3.5"/>
+        </g>}
+      {['celebrating','excited'].includes(expr)&&
+        <path fill="var(--accent)" d="M6 0l2 4 4 2-4 2-2 4-2-4-4-2 4-2z M50 13l2 4 4 2-4 2-2 4-2-4-4-2 4-2z"/>}
+      {expr==='confused'&&<path d="M13 5l10 -3 M34 4h8" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>}
+      {expr==='annoyed'&&<path d="M13 3l10 4 M34 7l9 -4" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>}
       {/* Soft ambient aura behind eyes during active states */}
       {(expr === 'listening' || expr === 'thinking' || expr === 'speaking') && (
         <ellipse
@@ -202,7 +221,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
 
       <motion.g style={{ x: eyeX, y: eyeY }}>
         {/* Happy ^ ^ Arcs */}
-        {expr === 'happy' && (
+        {(expr === 'happy'||expr==='celebrating') && (
           <>
             <path
               d="M14.5 15 Q18.5 7.5 22.5 15"
@@ -279,7 +298,7 @@ export default function MascotEyes({ mini = false, forcedState = null, onClick }
         )}
 
         {/* Primary Expressive Eye Pills (idle, blinking, following_cursor, listening, thinking, speaking) */}
-        {expr !== 'happy' && expr !== 'sleeping' && expr !== 'error' && (
+        {expr!=='celebrating' && expr !== 'happy' && expr !== 'sleeping' && expr !== 'error' && (
           <>
             <motion.rect
               x={18.5 - eyeW / 2}

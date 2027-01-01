@@ -39,15 +39,29 @@ const assert = require('node:assert/strict');
           counts[3][0] < counts[0][0] * 1.5 && counts[3][2] < counts[0][2] + 40,
           'Possible retained components',
         );
-        await app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer(),
-        );
-        await new Promise((resolve) => setTimeout(resolve, 2400));
-        const recovered = await app.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(
-            "document.querySelector('[data-surface]') && window.notch.getInitialState().then(s=>s.store.notes)",
-          ),
-        );
+        await app.evaluate(({BrowserWindow})=>{
+          const wc=BrowserWindow.getAllWindows()[0].webContents;
+          const renderer=wc.getOSProcessId();
+          if(renderer<=0||renderer===process.pid||!process.argv.some(arg=>arg.startsWith('--user-data-dir=')&&arg.includes('notch-qa-')))throw Error('Expected an isolated test renderer');
+          return new Promise((resolve,reject)=>{
+            const timeout=setTimeout(()=>reject(Error('No renderer exit event')),12000)
+            wc.once('render-process-gone',()=>{clearTimeout(timeout);resolve()})
+            wc.forcefullyCrashRenderer()
+          })
+        });
+        const recovered=await app.evaluate(async ({BrowserWindow})=>{
+          const contents=BrowserWindow.getAllWindows()[0].webContents;
+          const limit=Date.now()+10000;
+          while(Date.now()<limit){
+            await new Promise(resolve=>setTimeout(resolve,250));
+            if(contents.isCrashed()||contents.isLoading())continue;
+            const result=await contents.executeJavaScript(
+              "document.querySelector('[data-surface]') && window.notch.getInitialState().then(s=>s.store.notes)"
+            ).catch(()=>null);
+            if(result)return result;
+          }
+          throw Error('Renderer did not recover in ten seconds');
+        });
         assert.equal(recovered, 'recovery sample');
         console.log('Renderer recovery passed');
       } else {

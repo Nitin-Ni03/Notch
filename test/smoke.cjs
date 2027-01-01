@@ -6,10 +6,10 @@ const path = require('node:path');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'notch-'));
   const t = Date.now();
   const app = await _electron.launch({
+    executablePath:process.env.WINNOTCH_EXE||undefined,
     args: [
-      process.env.WINNOTCH_ASAR || '.',
+      ...(process.env.WINNOTCH_EXE?[]:[process.env.WINNOTCH_ASAR || '.']),
       '--user-data-dir=' + profile,
-      '--use-fake-device-for-media-stream',
       ...(process.platform === 'linux'
         ? ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--no-zygote']
         : []),
@@ -57,35 +57,35 @@ const path = require('node:path');
       await page.screenshot({ path: path.join(profile, title + '.png') });
     }
     console.log(profile);
-    await page.getByText('Hand controls', { exact: false }).first().dispatchEvent('click');
-    await page.evaluate(() => {
-      const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = async (args) => {
-        const stream = await open(args);
-        window.cameraTrack = stream.getVideoTracks()[0];
-        return stream;
-      };
-    });
-    await app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 0 });
-    });
-    await page.getByText('Start camera', { exact: true }).dispatchEvent('click');
-    await page.getByText('Camera unavailable.', { exact: false }).waitFor();
-    await app.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 1 });
-    });
-    await page.getByText('Start camera', { exact: true }).dispatchEvent('click');
-    await page.waitForTimeout(4500);
-    console.log((await page.locator('body').innerText()).slice(0, 300));
-    await page.getByText('Tracking · Stop', { exact: true }).dispatchEvent('click');
-    await page.getByText('Start camera', { exact: true }).waitFor();
-    await page.waitForFunction(() => window.cameraTrack?.readyState === 'ended');
-    console.log('camera released', await metrics());
+    const assert=require('node:assert/strict');
+    const press=async title=>page.getByTitle(title,{exact:true}).first().dispatchEvent('click');
+    for(const palette of ['Frost','Midnight','Aurora','Paper','Platinum','Sakura','Adaptive','Obsidian']){
+      await page.getByText(palette,{exact:true}).first().dispatchEvent('click');
+      await page.waitForFunction(name=>document.body.dataset.palette===name,palette);
+      await page.waitForTimeout(90)
+    }
+    await page.getByText('Customize quick settings').dispatchEvent('click');
+    await page.getByLabel('Wi-Fi width').selectOption('0');
+    await press('Controls');
+    await page.waitForSelector('.control-grid');
+    assert.equal(await page.locator('.control-grid button[aria-pressed]').count(),4);
+    await press('Media');
+    await page.getByText('Spotify',{exact:true}).dispatchEvent('click');
+    await page.waitForSelector('[aria-label="Spotify client ID"]');
+    await press('Tasks');
+    await page.getByText('Calendar',{exact:true}).dispatchEvent('click');
+    await page.locator('[name=eventName]').fill('Review');
+    await page.locator('[name=when]').fill('2030-03-02T16:00');
+    await page.getByText('Add event',{exact:true}).dispatchEvent('click');
+    await page.getByText('Review',{exact:true}).waitFor();
+    console.log('Studio, tile customization, Spotify setup and calendar passed');
     await page.evaluate(() => window.notch.saveSettings({ pillExtra: 40 }));
     await page.reload();
     await page.waitForSelector('[data-surface]');
     const data = await page.evaluate(() => window.notch.getInitialState());
     require('node:assert/strict').equal(data.store.settings.pillExtra, 40);
+    assert.equal(data.store.settings.palette,'Obsidian')
+    assert.equal(data.store.settings.agenda[0].title,'Review')
     require('node:assert/strict').deepEqual(errors, []);
     console.log('reload passed');
   } finally {

@@ -375,3 +375,25 @@ test('assistant preferences survive a reload and can be erased independently fro
   assert.equal(third.getAll().aiMemory, '');
   third.dispose();
 });
+
+test('OpenAI chat works without model-list access and reports quota errors safely', async (t) => {
+  const { ai } = harness(t, { aiProvider: 'cloud', localOnlyMode: false });
+  ai.confirm = async () => true;
+  let quota = false;
+  t.mock.method(global, 'fetch', async (url) => {
+    if (url.endsWith('/models')) return Response.json({}, { status: 403 });
+    assert.equal(url, 'https://api.openai.com/v1/chat/completions');
+    if (quota) return Response.json({ error: { code: 'insufficient_quota', message: 'private' } }, { status: 429 });
+    return stream([{ content: 'Hello' }, { content: ' world' }]);
+  });
+  const input = { mode: 'chat', prompt: 'hi' };
+  assert.match((await ai.run({ mode: 'check' })).error, /permissions/);
+  const chunks = [];
+  const reply = await ai.run(input, chunk => chunks.push(chunk));
+  assert.equal(reply.messages.at(-1).content, 'Hello world');
+  assert.equal(chunks.join(''), 'Hello world');
+  quota = true;
+  const failure = await ai.run(input);
+  assert.match(failure.error, /quota/);
+  assert.doesNotMatch(failure.error, /private/);
+});

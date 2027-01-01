@@ -39,7 +39,7 @@ function createDefaultStore(shouldUseDarkColors = true) {
       customShortcuts: [],
     },
     settings: {
-      sensitivity:50, cooldown:1200, gestures:{}, contextHints:true, pillExtra:0,
+      contextHints:true, pillExtra:0,
       hoverToExpand: true,
       alwaysOnTop: true,
       showClockInPill: true,
@@ -120,6 +120,7 @@ class StoreService {
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : defaults.tasks,
       notes: typeof parsed.notes === 'string' ? parsed.notes : defaults.notes,
       shelf: Array.isArray(parsed.shelf) ? parsed.shelf : [],
+      protectedClipboard: typeof parsed.protectedClipboard==='string'?parsed.protectedClipboard:undefined,
       clipboard: Array.isArray(parsed.clipboard) ? parsed.clipboard : [],
       aiHistory: Array.isArray(parsed.aiHistory) ? parsed.aiHistory.slice(-40) : [],
       aiMemory: typeof parsed.aiMemory === 'string' ? parsed.aiMemory.slice(0, 1200) : '',
@@ -217,6 +218,21 @@ class StoreService {
     this.scheduleSave();
   }
 
+  protectClipboard(safeStorage) {
+    this.safeStorage=safeStorage;
+    if(!safeStorage.isEncryptionAvailable()) this.legacyClipboard=[...this.data.clipboard];
+    if(this.data.protectedClipboard){
+      try{
+        const clips=JSON.parse(safeStorage.decryptString(Buffer.from(this.data.protectedClipboard,'base64')));
+        if(!Array.isArray(clips))throw Error();
+        this.data.clipboard=clips;
+        delete this.data.protectedClipboard;
+      }catch{
+        this._log('warn','Clipboard locked. Preserving encrypted history and using memory only.');
+      }
+    }else if(this.data.clipboard.length&&safeStorage.isEncryptionAvailable())this.scheduleSave();
+  }
+
   setClipboard(clipboard) {
     this.data.clipboard = clipboard;
     this.scheduleSave();
@@ -261,7 +277,17 @@ class StoreService {
     const tmpFile = `${this.filePath}.tmp-${process.pid}-${Date.now()}`;
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const payload = JSON.stringify(this.data, null, 2);
+      const disk={...this.data};
+      if(this.safeStorage){
+        disk.clipboard=[];
+        if(!disk.protectedClipboard&&this.safeStorage.isEncryptionAvailable()&&this.data.clipboard.length){
+          disk.protectedClipboard=this.safeStorage.encryptString(JSON.stringify(this.data.clipboard)).toString('base64');
+        }else if(!disk.protectedClipboard&&this.data.clipboard.length&&!this.safeStorage.isEncryptionAvailable()){
+          // Avoid overwriting a legacy profile while its vault is inaccessible.
+          if(this.legacyClipboard)disk.clipboard=this.legacyClipboard;
+        }
+      }
+      const payload = JSON.stringify(disk, null, 2);
       if(this.readOnly) return false;
       if(!this.recovering && fs.existsSync(this.filePath)){
         const backup=this.filePath+'.bak';

@@ -74,9 +74,16 @@ export default function ExpandedHub() {
   const unreadNotifs = notifications.unreadCount || 0;
   const activeTasks = tasks.filter((t) => !t.done).length;
 
+  const clicks=React.useRef(0);
+  const touch=React.useRef(null);
+  const focusing=useNotchStore(s=>s.timer.running&&s.timer.mode==='countdown');
+  function navigate(direction){
+    const tabs=[...PRIMARY_TABS,...TOOL_TABS]
+    const index=tabs.findIndex(t=>t.id===activePanel)
+    setActivePanel(tabs[(index+direction+tabs.length)%tabs.length].id)
+  }
   const isLauncher = activePanel === EXPANDED_PANELS.LAUNCHER;
 
-  const camera=useNotchStore(s=>s.camera);
   const renderPanel = () => {
     switch (activePanel) {
       case EXPANDED_PANELS.CONTROLS:
@@ -111,14 +118,25 @@ export default function ExpandedHub() {
   };
 
   return (
-    <div className="w-full h-full flex flex-col px-3.5 pt-2.5 pb-3" style={camera?{paddingTop:32}:undefined}>
+    <div onKeyDown={e=>{
+      if(e.ctrlKey&&['PageUp','PageDown'].includes(e.key)){
+        e.preventDefault()
+        navigate(e.key==='PageDown'?1:-1)
+      }
+    }} onTouchStart={e=>{touch.current=e.target.closest('input,textarea,select')?null:e.touches[0]}}
+    onTouchEnd={e=>{
+      if(!touch.current)return
+      const dx=e.changedTouches[0].clientX-touch.current.clientX
+      if(Math.abs(dx)>72&&Math.abs(e.changedTouches[0].clientY-touch.current.clientY)<35)navigate(dx<0?1:-1)
+      touch.current=null
+    }} className="w-full h-full flex flex-col px-3.5 pt-2.5 pb-3">
       {/* Header Navigation Bar */}
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
         {/* Corner Mascot Badge */}
-        {settings.showMascot && (
+        {settings.showMascot && !focusing && (
           <button
             type="button"
-            onClick={() => triggerMascot('happy', 900)}
+            onClick={() => triggerMascot(['happy','surprised','confused','annoyed','relaxed'][clicks.current++%5], 900)}
             title="WinNotch Mascot"
             className="h-7 px-1.5 rounded-xl bg-[var(--surface)] hover:bg-[var(--surface-hover)] border border-[var(--border)] hover:border-[var(--accent)] flex items-center justify-center shrink-0 transition-colors"
           >
@@ -141,7 +159,7 @@ export default function ExpandedHub() {
               <button
                 key={tab.id}
                 aria-pressed={active}
-                title={tab.label}
+                aria-label={tab.label} title={tab.label}
                 type="button"
                 onClick={() => setActivePanel(tab.id)}
                 className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
@@ -151,7 +169,7 @@ export default function ExpandedHub() {
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                {(active || !isLauncher) && <span>{tab.label}</span>}
+                {active && <span>{tab.label}</span>}
                 {badge > 0 && (
                   <span className="px-1.5 h-3.5 leading-[14px] rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-[9px] font-bold tabular">
                     {badge}
@@ -175,7 +193,7 @@ export default function ExpandedHub() {
                   type="button"
                   onClick={() => setActivePanel(tool.id)}
                   aria-pressed={active}
-                  title={tool.label}
+                  aria-label={tool.label} title={tool.label}
                   className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors ${
                     active
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'

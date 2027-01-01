@@ -108,7 +108,7 @@ class TrayManager {
         },
       },
       { label: 'Settings', click: () => this.eventBus.publish(TOPICS.ISLAND_COMMAND, { type: 'open-prefs' }) },
-      { label: 'Re-center on Screen', click: () => this.windowManager.positionTopCenter() },
+      { label: 'Re-center on Screen', click: () => this.windowManager.recenter() },
       { type: 'separator' },
       {
         label: 'Quit WinNotch',

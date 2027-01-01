@@ -7,7 +7,7 @@ const { DesktopWindows } = require('../src/main/services/desktopWindows');
 const fs = require('node:fs');
 const path = require('node:path');
 
-test('gesture mappings restrict actions, ranges and shortcuts', () => {
+test('settings reject obsolete hand controls and unsupported shortcuts', () => {
   const patch = validateSettingsPatch({
     gestures: { palm: 'controls', two: 'execute' },
     cooldown: 0,
@@ -16,44 +16,10 @@ test('gesture mappings restrict actions, ranges and shortcuts', () => {
     snapKeys: 'letters',
   });
   assert.deepEqual(patch, {
-    gestures: { palm: 'controls' },
-    cooldown: 500,
-    sensitivity: 100,
     snapKeys: 'letters',
   });
 });
 
-test('pose requires stability, release and cooldown, swipes use mirrored direction', async () => {
-  const { detector, pose } = await import('../src/renderer/src/gestures.mjs');
-  const hand = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.6 }));
-  hand[5].x = 0.4;
-  hand[17].x = 0.6;
-  for (const i of [8, 12, 16, 20]) hand[i].y = 0.25;
-  assert.equal(pose(hand, 50), 'palm');
-  const detect = detector();
-  const samples = Array.from({ length: 20 }, (_, i) => detect(hand, i * 100, {})).filter(Boolean);
-  assert.deepEqual(samples, ['palm']);
-  detect(null, 2100, {});
-  hand[9].x = 0.8;
-  detect(hand, 2200, {});
-  hand[9].x = 0.6;
-  detect(hand, 2300, {});
-  hand[9].x = 0.4;
-  assert.equal(detect(hand, 2400, {}), 'right');
-  hand[4].y = 0.25;
-  assert.equal(pose(hand, 50), 'pinch');
-  hand[4].y = 0.6;
-  hand[16].y = 0.6;
-  hand[20].y = 0.6;
-  assert.equal(pose(hand, 50), 'two');
-  hand[8].y = 0.6;
-  hand[12].y = 0.6;
-  assert.equal(pose(hand, 50), 'fist');
-  hand[4].y = 0.2;
-  assert.equal(pose(hand, 50), 'up');
-  hand[4].y = 0.9;
-  assert.equal(pose(hand, 50), 'down');
-});
 
 test('v2 migration, restart and recovery preserve user records', (t) => {
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wn-data-'));

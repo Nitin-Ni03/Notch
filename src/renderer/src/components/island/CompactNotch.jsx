@@ -111,6 +111,22 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
     }
   };
 
+  const origin=React.useRef(null), moved=React.useRef(false), single=React.useRef(null)
+  useEffect(()=>()=>clearTimeout(single.current),[])
+  function release(e){
+    const point=origin.current
+    origin.current=null
+    if(!point)return
+    const dx=e.screenX-point.x,dy=e.screenY-point.y
+    moved.current=Math.hypot(dx,dy)>6
+    if(moved.current){
+      clearTimeout(single.current)
+      useNotchStore.getState().updateSettings({
+        notchOffsetX:(settings.notchOffsetX||0)+dx,
+        notchOffsetY:Math.max(0,(settings.notchOffsetY||0)+dy)
+      })
+    }
+  }
   const timerVisible =
     timer.running ||
     (timer.mode === 'countdown' && timer.remainingSec !== timer.totalSec && timer.remainingSec > 0) ||
@@ -129,7 +145,21 @@ export default function CompactNotch({ islandState, underlyingState, featuredAct
           handlePillClick();
         }
       }}
-      onClick={handlePillClick}
+      onPointerDown={e=>{
+        moved.current=false
+        if(e.button!==0||e.target.closest('button,svg'))return
+        origin.current={x:e.screenX,y:e.screenY}
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }}
+      onPointerCancel={()=>{origin.current=null}}
+      onPointerUp={release}
+      onClick={e=>{
+        if(moved.current)return
+        if(!settings.doubleTap||settings.doubleTap==='off'||!e.detail)return handlePillClick()
+        clearTimeout(single.current)
+        if(e.detail===2)expandIsland(settings.doubleTap,true)
+        else single.current=setTimeout(handlePillClick,260)
+      }}
       onWheel={handleWheel}
       className="relative w-full h-full grid grid-cols-[1fr_auto_1fr] items-center px-3.5 gap-2 cursor-pointer"
     >

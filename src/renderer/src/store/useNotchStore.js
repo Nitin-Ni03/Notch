@@ -604,7 +604,7 @@ export const useNotchStore = create((set, get) => ({
     const next = get().tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
     set({ tasks: next });
     window.notch?.saveTasks(next);
-    get().triggerMascot('happy', 550);
+    get().triggerMascot(next.some(t=>t.id===id&&t.done)?'celebrating':'relaxed',1000);
   },
 
   deleteTask: (id) => {
