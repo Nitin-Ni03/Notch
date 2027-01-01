@@ -138,10 +138,23 @@ class WindowManager {
       this.logger.error('window', `Renderer failed to load (${code}): ${desc}`);
     });
 
-    this.mainWindow.webContents.on('console-message', (_, level, message, line, sourceId) => {
-      if (level >= 2) {
-        this.logger.error('renderer', 'Renderer diagnostic', {level,line});
+    contents.on('console-message', ({ level, message, lineNumber, sourceId }) => {
+      if (level !== 'warning' && level !== 'error') return;
+      // Only log fixed descriptions. Console text and full URLs can contain private data.
+      const vision = sourceId?.endsWith('/vision/vision_wasm_internal.js');
+      const meta = { source: vision ? 'MediaPipe' : 'renderer', line: lineNumber };
+      if (vision && message.trim() === 'INFO: Created TensorFlow Lite XNNPACK delegate for CPU.') {
+        this.logger.info('renderer', 'TensorFlow Lite CPU backend initialized', meta);
+        return;
       }
+      let summary = 'Renderer diagnostic';
+      if (vision && level === 'warning') {
+        if (message.includes('OpenGL error checking is disabled')) summary = 'OpenGL error checking disabled';
+        else if (message.includes('Disabling support for feedback tensors')) summary = 'Model feedback tensors disabled';
+        else if (message.includes('NORM_RECT without IMAGE_DIMENSIONS')) summary = 'Landmark projection assumes a square region';
+      }
+      const method = level === 'warning' ? 'warn' : 'error';
+      this.logger[method]('renderer', summary, meta);
     });
 
     this.mainWindow.on('closed', () => {
